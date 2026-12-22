@@ -34,7 +34,7 @@ select = ["E", "F", "W", "I", "B", "UP", "N", "S", "SIM", "RUF", "PT"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests"]
+files = ["src", "tools", "tests"]
 mypy_path = "src:."
 explicit_package_bases = true
 

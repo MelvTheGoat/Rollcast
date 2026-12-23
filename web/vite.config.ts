@@ -8,6 +8,7 @@ export default defineConfig({
   plugins: [react(), site()],
   // The page also reads the shared rules, the models and the glossary.
   server: { fs: { allow: [".", "../docs", "../src/rollcast"] } },
+  build: { rolldownOptions: { input: ["index.html", "track-record.html"] } },
   worker: { format: "es" },
   test: { environment: "jsdom", include: ["src/**/*.test.{ts,tsx}"] },
 });

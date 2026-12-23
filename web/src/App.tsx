@@ -5,6 +5,7 @@ import type { Comparison } from "./engine/contact.ts";
 import type { Result } from "./engine/forecast.ts";
 import type { Mapping } from "./engine/mapping.ts";
 import { mergeSettings, type Changes, type Settings } from "./engine/settings.ts";
+import { CODE } from "./links.ts";
 import { moneyFormat } from "./format.ts";
 import { saveBlob } from "./save.ts";
 import { ChangePart } from "./steps/ChangePart.tsx";
@@ -19,7 +20,6 @@ import { TakeStep } from "./steps/TakeStep.tsx";
 import { TestStep } from "./steps/TestStep.tsx";
 import type { Checked, Download, Opened } from "./tool.ts";
 
-const CODE = "https://github.com/MelvTheGoat/Rollcast";
 
 export function App() {
   const client = useRef<Client>(null);
@@ -166,7 +166,10 @@ export function App() {
     <>
       <header>
         <p className="name">Rollcast</p>
-        <a href={CODE}>Code and docs</a>
+        <nav aria-label="Pages">
+          <a href="./track-record.html">Track record</a>
+          <a href={CODE}>Code and docs</a>
+        </nav>
       </header>
       <main>
         <h1>Forecast loan defaults, losses and collections cash</h1>

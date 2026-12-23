@@ -31,6 +31,18 @@ header {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
+  gap: 1rem;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 0 0.9rem;
+}
+
+nav a {
+  white-space: nowrap;
 }
 
 h1 {
@@ -265,6 +277,11 @@ tbody th {
   white-space: nowrap;
 }
 
+.scroll .long-names tbody th {
+  min-width: 11rem;
+  white-space: normal;
+}
+
 .number {
   text-align: right;
   white-space: nowrap;
@@ -454,9 +471,19 @@ figcaption > * {
   stroke-width: 2;
 }
 
-.plot .stroke-1 {
+.stroke-1 {
+  --color: var(--series-1);
+}
+.stroke-2 {
+  --color: var(--series-2);
+}
+.stroke-3 {
+  --color: var(--series-3);
+}
+
+.plot path[class^="stroke"] {
   fill: none;
-  stroke: var(--series-1);
+  stroke: var(--color);
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
@@ -499,6 +526,14 @@ figcaption > * {
 .tip.left {
   margin-left: -0.75rem;
   transform: translateX(-100%);
+}
+
+.misses > li {
+  margin: 1rem 0;
+}
+
+.misses p {
+  margin: 0.25rem 0;
 }
 
 .status p,

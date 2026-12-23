@@ -1,7 +1,7 @@
 // Adds the privacy rules and the offline worker to the built site.
 
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { Plugin } from "vite";
 
@@ -26,6 +26,9 @@ const HEADERS: Record<string, string> = {
   "Permissions-Policy": "camera=(), geolocation=(), microphone=()",
 };
 
+/** The public forecasts and results. They are read from the site one by one, not saved for later. */
+const RECORD = "track-record";
+
 export function site(): Plugin {
   let folder = "dist";
   return {
@@ -39,9 +42,11 @@ export function site(): Plugin {
       { tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: RULES }, injectTo: "head-prepend" },
     ],
     closeBundle() {
+      cpSync(new URL(`../../${RECORD}`, import.meta.url), join(folder, RECORD), { recursive: true });
       const files = readdirSync(folder, { recursive: true, withFileTypes: true })
         .filter((entry) => entry.isFile() && !["_headers", "offline.js"].includes(entry.name))
         .map((entry) => relative(folder, join(entry.parentPath, entry.name)).replaceAll("\\", "/"))
+        .filter((file) => !file.startsWith(`${RECORD}/`))
         .sort();
       const hash = createHash("sha256");
       for (const file of files) hash.update(file).update(readFileSync(join(folder, file)));

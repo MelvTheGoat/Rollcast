@@ -1,4 +1,5 @@
-import { percent, type BacktestRow, type Result } from "../engine/forecast.ts";
+import type { BacktestRow, Result } from "../engine/forecast.ts";
+import { percent } from "../engine/values.ts";
 import { plural, stepDate, type Money } from "../format.ts";
 import { Term } from "../Term.tsx";
 import { Scroll } from "../Scroll.tsx";

@@ -94,7 +94,7 @@ export function App() {
       setChecked(answer);
       setSettings(answer.settings);
       setGoTo("check-title");
-      if (!answer.canGoOn || answer.case === "no_history") return;
+      if (!answer.canGoOn || answer.needsMoves) return;
       setWork("Learning from your loans and testing the forecast");
       const forecast = await tool.ask("forecast", { settings: answer.settings });
       if (isNew()) setResult(forecast);
@@ -128,7 +128,7 @@ export function App() {
 
   const isBusy = work !== null;
   const money = moneyFormat(result?.book.currency ?? null);
-  const needsMoves = checked?.case === "no_history";
+  const needsMoves = checked?.needsMoves ?? false;
 
   return (
     <>
@@ -165,9 +165,9 @@ export function App() {
               </p>
             )}
             <details open={needsMoves && !result}>
-              <summary>Settings: provision rules, recoveries, late bands and your own table of moves</summary>
+              <summary>Settings: provision rules, recoveries, late bands, built-in model and your own table of moves</summary>
               <SettingsForm
-                key={JSON.stringify([settings.typed_moves, settings.late_bands, settings.provision])}
+                key={JSON.stringify([settings.typed_moves, settings.built_in_model, settings.late_bands, settings.provision])}
                 settings={settings}
                 needsMoves={needsMoves}
                 busy={isBusy}

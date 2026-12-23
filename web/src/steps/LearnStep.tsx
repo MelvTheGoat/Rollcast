@@ -1,8 +1,14 @@
-import { percent, type Result } from "../engine/forecast.ts";
+import type { Result } from "../engine/forecast.ts";
+import { percent } from "../engine/values.ts";
 import { statusLabels } from "../engine/settings.ts";
 import { count, plural } from "../format.ts";
 import { Term } from "../Term.tsx";
 import { Scroll } from "../Scroll.tsx";
+
+const MODELS: Record<string, string> = {
+  car_loans: "US car loans",
+  small_business: "US small business loans",
+};
 
 /** Which way the moves were found, how much the user's own loans count, and the moves themselves. */
 export function LearnStep({ result }: { result: Result }) {
@@ -11,20 +17,24 @@ export function LearnStep({ result }: { result: Result }) {
   const names = moves.statuses.map((id) => labels[id] ?? id);
   const seen = moves.seen.reduce((total, row) => total + row.reduce((a, b) => a + b, 0), 0);
   const step = book.time_step;
-  const isOnlyTyped = result.case === "no_history" && moves.own_weight === 0;
+  const isAlone = result.case === "no_history" && moves.own_weight === 0;
+  const source = settings.typed_moves
+    ? "the numbers you typed in"
+    : moves.built_in === null
+      ? "a made-up starter table that only fills the gaps"
+      : `the built-in model, which learned from ${MODELS[moves.built_in] ?? "other loans"}`;
   return (
     <section aria-labelledby="learn-title">
       <h2 id="learn-title">4. What your loans tell us</h2>
-      {isOnlyTyped ? (
+      {isAlone ? (
         <p>
-          Your file has no history to learn from, so the forecast uses only the numbers you typed in. It is{" "}
+          Your file has no history to learn from, so the forecast uses only {source}. It is{" "}
           <strong>not tested on your loans</strong>.
         </p>
       ) : (
         <p>
           We learned from {plural(seen, "move")} over {plural(book.snapshots, step)} in your file. Your own loans have{" "}
-          <strong>{percent(moves.own_weight, 1)} of the weight</strong>. The rest comes from{" "}
-          {settings.typed_moves ? "the numbers you typed in" : "a made-up starter table that only fills the gaps"}.
+          <strong>{percent(moves.own_weight, 1)} of the weight</strong>. The rest comes from {source}.
         </p>
       )}
       {warnings.length > 0 && (

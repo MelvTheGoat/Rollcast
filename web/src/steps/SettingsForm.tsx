@@ -36,6 +36,7 @@ export function SettingsForm({ settings, needsMoves, busy, onUse }: Props) {
   const step = draft.time_step;
 
   const next: Settings = { ...draft, scenarios: settings.scenarios, typed_moves: typed && toMoves(typed) };
+  const canUseModel = step === "month" && !typed;
   const isEmpty = typed?.every((row, i) => row.every((text, j) => i === j || !Number(text || 0))) ?? false;
   const problems = settingsProblems(next);
   if (typed && toMoves(typed).some((row) => row.some((share) => !(share >= 0)))) {
@@ -154,6 +155,22 @@ export function SettingsForm({ settings, needsMoves, busy, onUse }: Props) {
           { min: 0, max: 100, scale: 100, hint: "learn from my file" },
         )}
         {number(`${step === "month" ? "Months" : "Weeks"} until it is all back`, recovery.steps, (steps) => { setDraft({ ...draft, recovery: { ...recovery, steps } }); }, { min: 1, max: 120, hint: "learn from my file" })}
+        {canUseModel && (
+          <label>
+            <span><Term of="Built-in model">Built-in model</Term></span>
+            <select
+              value={draft.built_in_model}
+              onChange={(event) => {
+                setDraft({ ...draft, built_in_model: event.target.value as Settings["built_in_model"] });
+              }}
+            >
+              <option value="auto">Pick by loan type</option>
+              <option value="car_loans">Car loans</option>
+              <option value="small_business">Small business loans</option>
+              <option value="none">None, only my own loans</option>
+            </select>
+          </label>
+        )}
         <label>
           <span><Term of="Provision">Provision</Term> style</span>
           <select

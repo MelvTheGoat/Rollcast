@@ -138,17 +138,29 @@ test("a worse economy raises the provision", async ({ page }) => {
   await expect.poll(read).toBeGreaterThan(before);
 });
 
-test("a file without history asks for the user's own numbers", async ({ page }) => {
+test("a file without history uses the built-in model, and says so", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("Loan file", { exact: true }).setInputFiles(csv("one.csv", smallBook(1)));
+  await page.getByRole("button", { name: "These are right, check my file" }).click();
+  await expect(page.getByText(/uses only the built-in model, which learned from US car loans/)).toBeVisible();
+  await expect(page.getByText("not tested on your loans", { exact: true })).toBeVisible();
+  await expect(page.getByText(/There is no test, because/)).toBeVisible();
+});
+
+test("a weekly file without history asks for the user's own numbers", async ({ page }) => {
+  const rows = ["Loan ID,Snapshot Date,Balance,Days Late,Interest Rate,Weekly Payment,Weeks Left"];
+  for (let loan = 1; loan <= 20; loan++) {
+    rows.push(`L${loan},2026-03-06,900,0,20,30,32`, `L${loan},2026-03-13,870,0,20,30,31`);
+  }
+  await page.goto("/");
+  await page.getByLabel("Loan file", { exact: true }).setInputFiles(csv("weekly.csv", rows.join("\n")));
   await page.getByRole("button", { name: "These are right, check my file" }).click();
   await expect(page.getByText(/Three snapshots or more are needed/)).toBeVisible();
   const go = page.getByRole("button", { name: "Forecast with these numbers" });
   await expect(go).toBeDisabled();
   await page.getByRole("button", { name: "Fill in example numbers" }).click();
   await go.click();
-  await expect(page.getByText("not tested on your loans", { exact: true })).toBeVisible();
-  await expect(page.getByText(/There is no test, because/)).toBeVisible();
+  await expect(page.getByText(/The rest comes from the numbers you typed in/)).toBeVisible();
 });
 
 test("a file that cannot be read gives a clear message", async ({ page }) => {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Chart } from "../charts.tsx";
-import { percent, type ForecastStep, type Result } from "../engine/forecast.ts";
+import type { ForecastStep, Result } from "../engine/forecast.ts";
+import { percent } from "../engine/values.ts";
 import type { Change, Settings } from "../engine/settings.ts";
 import { count, fullDate, plural, stepDate, type Money } from "../format.ts";
 import { Term } from "../Term.tsx";

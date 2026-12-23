@@ -2,6 +2,7 @@
 // It runs in a web worker, so the page stays smooth. Nothing here uses the network.
 
 import { forecastCsv, lateLoansCsv, loansCsv, settingsFile, workbook } from "./export/files.ts";
+import { hasModel } from "./engine/builtIn.ts";
 import { makeForecast, prepare, type Prepared, type Result } from "./engine/forecast.ts";
 import { checkLoans, type CheckedLoans, type Problem } from "./engine/loans.ts";
 import { guessMapping, type Mapping } from "./engine/mapping.ts";
@@ -28,6 +29,8 @@ export interface Checked {
   case: string;
   /** False if a problem must be fixed first. */
   canGoOn: boolean;
+  /** True if there is no history and no built-in model, so the user must type the moves. */
+  needsMoves: boolean;
 }
 
 export type Download = "workbook" | "forecast" | "loans" | "late" | "settings";
@@ -37,7 +40,7 @@ const readingPart = (s: Settings): string =>
   JSON.stringify([s.time_step, s.late_bands, s.default_days, s.gone_default_days, s.report_date]);
 /** Settings that change what is learned. The others only change the last part of the work. */
 const learningPart = (s: Settings): string =>
-  JSON.stringify([s.typed_moves, s.recovery, s.steps, s.range, s.unemployment_effect]);
+  JSON.stringify([s.typed_moves, s.built_in_model, s.recovery, s.steps, s.range, s.unemployment_effect]);
 
 export class Tool {
   private table: Table | null = null;
@@ -76,6 +79,7 @@ export class Tool {
       snapshots: checked.snapshots,
       case: checked.case,
       canGoOn: checked.loans !== null,
+      needsMoves: checked.case === "no_history" && !hasModel(checked.settings),
     };
   }
 

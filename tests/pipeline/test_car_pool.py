@@ -1,0 +1,148 @@
+"""A small pool worked out by hand. Each loan shows one known problem in the filings."""
+
+import datetime as dt
+from typing import Any
+
+import polars as pl
+import pytest
+
+from pipeline.car_file import FACTS, MONTHLY
+from pipeline.car_pool import DEFAULT, GONE, PAID, REMOVED, Filing, Pool, clean_pool
+from pipeline.check_cars import inside_checks, verdicts
+
+KINDS = {"number": pl.Float64(), "month": pl.Date(), "yes_no": pl.Boolean(), "text": pl.String()}
+SCHEMA = {"id": pl.String(), "month": pl.Date()} | {
+    name: KINDS[kind] for name, kind in (FACTS | MONTHLY).values()
+}
+MONTHS = [dt.date(2023, month, 1) for month in (1, 2, 3, 4)]
+
+
+def loans(month: dt.date, *rows: dict[str, Any]) -> pl.DataFrame:
+    return pl.DataFrame([{"month": month} | row for row in rows], schema=SCHEMA)
+
+
+def open_loan(name: str, opening: float, principal: float, **more: Any) -> dict[str, Any]:
+    paid = {"paid": principal + 10, "interest": 10.0} if principal else {"paid": 0.0}
+    row = {"id": name, "opening": opening, "balance": opening - principal, "principal": principal}
+    return row | {"days_late": 0.0, "scheduled": 110.0, "score": 700.0} | paid | more
+
+
+def filing(number: int, table: pl.DataFrame) -> Filing:
+    return Filing(f"0000000001230000{number:02d}", None, table)
+
+
+@pytest.fixture(scope="module")
+def pool() -> Pool:
+    jan, feb, mar, apr = MONTHS
+    sold = {"balance": 0.0, "ended": 4.0}
+    return clean_pool(
+        [
+            filing(
+                1,
+                loans(
+                    jan,
+                    open_loan("GOOD", 1000, 100),
+                    open_loan("BAD", 2000, 0, days_late=95.0),
+                    open_loan("NOT SOLD", 500, 100),
+                    open_loan("EMPTY", 900, 100),
+                    open_loan("QUIET", 300, 100),
+                    open_loan("BACK", 700, 100),
+                ),
+            ),
+            # February was filed twice. The second file corrects the first.
+            filing(2, loans(feb, open_loan("GOOD", 900, 1))),
+            filing(
+                3,
+                loans(
+                    feb,
+                    open_loan("GOOD", 900, 100),
+                    open_loan("BAD", 2000, 0, charged_off=2000.0, **sold),
+                    open_loan("EMPTY", 800, 0, **sold),
+                    open_loan("QUIET", 200, 100),
+                    open_loan("BACK", 600, 0, balance=0.0, ended=3.0),
+                ),
+            ),
+            filing(
+                4,
+                loans(
+                    mar,
+                    open_loan("GOOD", 800, 800, ended=1.0),
+                    # The same charge-off again, and money that came back with a minus sign.
+                    open_loan("BAD", 0, 0, charged_off=2000.0, recovered=-300.0, **sold),
+                    open_loan("LATER", 100, 0),
+                ),
+            ),
+            filing(5, loans(apr, open_loan("LATER", 100, 50))),
+        ]
+    )
+
+
+def test_each_loan_ends_for_the_right_reason(pool: Pool) -> None:
+    ends = pool.months.filter(pl.col("end").is_not_null()).sort("loan", "month")
+    names = ["BACK", "BAD", "EMPTY", "GOOD", "LATER", "QUIET"]
+    found = {names[row["loan"]]: (row["month"], row["end"]) for row in ends.to_dicts()}
+    assert found == {
+        "BACK": (MONTHS[1], REMOVED),
+        "BAD": (MONTHS[1], DEFAULT),
+        "EMPTY": (MONTHS[1], DEFAULT),
+        "GOOD": (MONTHS[2], PAID),
+        "QUIET": (MONTHS[1], GONE),
+    }
+
+
+def test_charge_offs_are_counted_once_and_missing_ones_are_worked_out(pool: Pool) -> None:
+    by_month = dict(pool.totals.select("month", "charged_off").rows())
+    # 2,000 for BAD, and 800 that the lender left empty for EMPTY.
+    assert by_month == {MONTHS[0]: 0, MONTHS[1]: 2800, MONTHS[2]: 0, MONTHS[3]: 0}
+    assert pool.notes["repeated_charge_offs"] == 2000
+    assert pool.notes["worked_out_charge_offs"] == 1
+    assert pool.notes["worked_out_charge_off_amount"] == 800
+
+
+def test_recoveries_have_a_plus_sign_and_are_empty_when_not_known(pool: Pool) -> None:
+    assert pool.notes["recoveries_were_negative"] == 1
+    months = pool.months.filter(pl.col("loan") == 1).sort("month")
+    assert months["recovered"].to_list() == [None, None, 300_00]
+
+
+def test_the_notes_say_what_was_changed(pool: Pool) -> None:
+    assert pool.notes["corrected_months"] == 1
+    assert pool.notes["never_in_pool"] == 1
+    assert pool.notes["gone_loans"] == 1
+    assert pool.notes["missing_months"] == []
+
+
+def test_the_lenders_loan_ids_are_not_kept(pool: Pool) -> None:
+    for table in (pool.facts, pool.months, pool.totals, pool.moves):
+        assert "id" not in table.columns
+    assert pool.facts["loan"].to_list() == [0, 1, 2, 3, 4, 5]
+
+
+def test_the_moves_are_counted_with_their_money(pool: Pool) -> None:
+    moves = {
+        (row["month"].month, row["before"], row["status"]): (row["loans"], row["owed"])
+        for row in pool.moves.to_dicts()
+    }
+    assert moves == {
+        (2, 0, 0): (2, 900_00 + 200_00),
+        (2, 0, 5): (1, 800_00),
+        (2, 3, 5): (1, 2000_00),
+        (3, 0, 6): (2, 800_00 + 100_00),
+        (4, 0, 0): (1, 100_00),
+    }
+
+
+def test_a_pool_is_used_only_if_its_numbers_add_up(pool: Pool) -> None:
+    totals = pool.totals.with_columns(cik=pl.lit(7))
+    inside = inside_checks(totals)
+    assert inside.select("months", "chain").row(0) == (3, pytest.approx(2 / 3))
+    assert verdicts(inside, None)["7"]["reasons"] == [
+        "the balance does not carry over from month to month",
+        "payments and charge-offs do not explain the balance",
+    ]
+    good = totals.with_columns(balance_before="opening", gap=pl.lit(0.0))
+    entry = verdicts(inside_checks(good), None)["7"]
+    assert entry["use"]
+    assert entry["months_compared_with_lender"] == 0
+    lender = pl.DataFrame({"cik": [7, 7], "matches": [True, False]})
+    assert not verdicts(inside_checks(good), lender)["7"]["use"]

@@ -23,6 +23,12 @@ dev = [
     "ruff",
     "pytest-xdist>=3.8",
 ]
+pipeline = [
+    "lxml>=6",
+]
+
+[tool.uv]
+default-groups = ["dev", "pipeline"]
 
 [build-system]
 requires = ["hatchling"]
@@ -43,7 +49,7 @@ select = ["E", "F", "W", "I", "B", "UP", "N", "S", "SIM", "RUF", "PT"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tools", "tests"]
+files = ["src", "tools", "pipeline", "tests"]
 mypy_path = "src:."
 explicit_package_bases = true
 
@@ -54,5 +60,5 @@ addopts = "-ra --strict-markers --strict-config"
 filterwarnings = ["error"]
 
 [[tool.mypy.overrides]]
-module = "xlsxwriter.*"
+module = ["xlsxwriter.*", "lxml.*"]
 ignore_missing_imports = true

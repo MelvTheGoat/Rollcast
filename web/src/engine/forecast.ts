@@ -156,7 +156,7 @@ export async function prepare(checked: CheckedLoans): Promise<Prepared> {
   const { loans, settings } = usable(checked);
   const learned = await learn(loans, settings);
   const { book, moves, recovery } = learned;
-  const likely = pastRange(book, moves, recovery.curve, settings.steps, settings.range);
+  const likely = pastRange(book, moves, recovery.curve, settings.steps, settings.range, STEPS_IN_YEAR[settings.time_step]);
   const [backtest, backtestNote] = await makeBacktest(checked);
   return { learned, likely, backtest, backtestNote };
 }
@@ -335,7 +335,7 @@ function forecastSteps(flows: Flows | undefined, dates: string[], likely: Range 
     };
     const amounts = Object.fromEntries(
       MEASURES.map((name) => {
-        const [low, high] = likely?.around(name, t, values[name]) ?? [null, null];
+        const [low, high] = likely?.around(name, t, values) ?? [null, null];
         return [name, { value: values[name], low, high }];
       }),
     ) as Record<(typeof MEASURES)[number], Amount>;

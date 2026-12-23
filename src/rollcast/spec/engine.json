@@ -61,6 +61,13 @@
   "recovery_months": 36,
   "typed_recovery_months": 12,
   "range_paths": 200,
+  "range_usual_error": {
+    "cash": [0.065, 0.09],
+    "recoveries": [0.15, 0.35],
+    "defaults": [0.15, 0.35],
+    "net_loss": [0.15, 0.3]
+  },
+  "range_grows_months": 6,
   "extra_months": 60,
   "last_step": 600,
   "built_in_weight": 40,

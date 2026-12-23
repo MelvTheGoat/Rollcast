@@ -156,14 +156,15 @@ def test_groups_where_the_simple_method_is_better_are_listed() -> None:
 
 def test_the_small_books_are_shown_by_size_and_history(tmp_path: Path) -> None:
     rows = [
-        (1, 5, 500, 6, method, step, target, value, low, high, 100.0)
+        (1, 5, 500, 6, method, step, target, value, low, high, *parts, 100.0)
         for method, value, low, high in (
             ("model_40", 90.0, 80.0, 120.0),
             ("model_10", 70.0, None, None),
             ("no_model", 80.0, None, None),
-            ("last_three_months", 100.0, None, None),
+            ("same_rates", 100.0, None, None),
         )
-        for step in (1, 2)
+        for parts in ((3.0, 4.0, 0.0, 50.0) if low else (None,) * 4,)
+        for step in (1, 2, 4, 6)
         for target in ("cash", "defaults", "net_loss")
     ]
     pl.DataFrame(rows, schema=COLUMNS, orient="row").write_parquet(tmp_path / "small.parquet")
@@ -171,3 +172,6 @@ def test_the_small_books_are_shown_by_size_and_history(tmp_path: Path) -> None:
     assert "| 500 | 6 | 1 | 10.0% | 20.0% | **0.0%** |" in text
     assert "| 500 | 6 | 100.0% | 100.0% | 100.0% |" in text
     assert "| 10 | 30.0% |" in text
+    # A miss of 10 above the forecast, of which 4 comes from the months: 9.17 of a level of 50.
+    assert "| 1 | 18.3% (6.5%) |" in text
+    assert "| 6 to 12 | 18.3% (9.0%) |" in text

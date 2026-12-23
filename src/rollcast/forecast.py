@@ -141,6 +141,7 @@ def make_forecast(checked: CheckedLoans) -> Result:
         learned.recovery.curve,
         settings["steps"],
         settings["range"],
+        STEPS_IN_YEAR[settings["time_step"]],
     )
     backtest, backtest_note = make_backtest(checked)
     result: Result = {
@@ -230,7 +231,7 @@ def _steps(
         }
         amounts = {}
         for name, value in values.items():
-            low, high = likely.around(name, t, value) if likely else (None, None)
+            low, high = likely.around(name, t, values) if likely else (None, None)
             amounts[name] = {"value": value, "low": low, "high": high}
         result.append(
             {

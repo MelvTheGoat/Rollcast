@@ -61,9 +61,15 @@ By default, one extra point of unemployment raises defaults over two years by ab
 
 ## 6. The likely range
 
-The forecast is run 200 times. Each run picks past months from your file at random and lets the book move as it did in those months. The spread gives the range.
+The range adds up three reasons why a forecast can be wrong:
 
-This covers luck and the changes seen in your file. It does not cover an economy that your file has never seen, so treat the range as the narrowest fair one. It needs at least three moves in the history.
+1. **Months differ.** The forecast is run 200 times. Each run picks past months from your file at random and lets the book move as it did in those months. The spread shows how much your months differ.
+2. **Loans are few.** If one default is expected, none or two are just as normal. This matters most for a small book, or one with a few large loans.
+3. **Such forecasts are usually off by some share,** even for a large book, because the next year is not like the last one. We measured the share on samples of public car loans: [the test on small books](results.md).
+
+Each reason is a distance from the forecast. The range uses the root of the sum of their squares, because it is rare that all three go wrong in the same direction at once.
+
+The range needs three snapshots or more. It does not cover a crisis that is worse than the ones in the test. Use the [scenarios](#5-a-better-or-worse-economy) for that.
 
 ## 7. The provision
 

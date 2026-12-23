@@ -142,7 +142,7 @@ export function ResultStep({ result, settings, money, onChange }: Props) {
       {steps.some(({ cash: { low } }) => low !== null) && (
         <p className="quiet">
           The <Term of="Range">likely range</Term> aims to hold the real number {Math.round(settings.range * 100)} times out of
-          100. It comes from how much your past {step}s went up and down.
+          100. It is wider when your past {step}s went up and down a lot, and when you have few loans.
         </p>
       )}
 

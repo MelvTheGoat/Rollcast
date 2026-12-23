@@ -12,7 +12,7 @@ import io
 import json
 import sys
 from collections.abc import Iterator
-from dataclasses import replace
+from dataclasses import astuple, replace
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +41,7 @@ BOOKS_FROM_A_POOL = 2
 TARGETS = ("cash", "defaults", "net_loss")
 # How many loans of each group the built-in model counts for. The tool uses one of them.
 WEIGHTS = (10, 40, 160, 640)
+NOTHING = (None,) * 6
 COLUMNS = {
     "cik": pl.Int64(),
     "month": pl.Int64(),
@@ -52,6 +53,11 @@ COLUMNS = {
     "forecast": pl.Float64(),
     "low": pl.Float64(),
     "high": pl.Float64(),
+    # The parts of the range, so that the usual error can be measured.
+    "months_low": pl.Float64(),
+    "months_high": pl.Float64(),
+    "luck": pl.Float64(),
+    "level": pl.Float64(),
     "actual": pl.Float64(),
 }
 
@@ -138,7 +144,8 @@ def load_model(path: Path) -> built_in.BuiltIn:
 
 
 def forecasts(checked: CheckedLoans, history: int) -> Iterator[tuple[str, dict[str, Any]]]:
-    """The forecast of the tool with several settings. Each value is (forecast, low, high)."""
+    """The forecast of the tool with several settings. Each value is the forecast, its
+    range, and the parts of the range."""
     loans, settings = checked.loans, checked.settings
     if loans is None:
         return
@@ -146,6 +153,7 @@ def forecasts(checked: CheckedLoans, history: int) -> Iterator[tuple[str, dict[s
     engine = spec.load("engine")
     usual = engine["built_in_weight"]
     base = settings["scenarios"][0]
+    a_year = STEPS_IN_YEAR["month"]
     ways: list[tuple[str, dict[str, Any], int]] = [
         *((f"model_{weight}", settings, weight) for weight in WEIGHTS),
         ("no_model", {**settings, "built_in_model": "none"}, usual),
@@ -154,26 +162,46 @@ def forecasts(checked: CheckedLoans, history: int) -> Iterator[tuple[str, dict[s
         engine["built_in_weight"] = weight
         learned = learn(loans, mine)
         totals, back = run_scenario(learned, base, mine, AHEAD)
-        likely = past_range(learned.book, learned.moves, learned.recovery.curve, AHEAD, 0.8)
+        likely = past_range(learned.book, learned.moves, learned.recovery.curve, AHEAD, 0.8, a_year)
         found: dict[str, Any] = {target: [] for target in TARGETS}
         for t in range(AHEAD):
             failed = totals.defaults[t]
             values = {
                 "cash": totals.principal[t] + totals.interest[t] + back[t],
+                "recoveries": back[t],
                 "defaults": failed,
                 "net_loss": failed - back[t],
             }
-            for target, value in values.items():
-                ends = likely.around(target, t, value) if likely else (None, None)
-                found[target].append((value, *ends))
+            for target in TARGETS:
+                if likely:
+                    parts = astuple(likely.parts(target, t, values))
+                    found[target].append(
+                        (values[target], *likely.around(target, t, values), *parts)
+                    )
+                else:
+                    found[target].append((values[target], *NOTHING))
         yield name, found
     engine["built_in_weight"] = usual
-    a_year = STEPS_IN_YEAR["month"]
     past = [actual_flows(loans, None, -k, a_year) for k in range(min(3, history - 1))]
-    yield (
-        "last_three_months",
-        {t: [(sum(p[t] for p in past) / len(past), None, None)] * AHEAD for t in TARGETS},
-    )
+    yield "same_rates", same_rates(past, float(learned.book.balance.sum()))
+
+
+def same_rates(past: list[dict[str, float]], owed: float) -> dict[str, Any]:
+    """A simple method: the last months go on. `past` starts with the newest month.
+
+    Each result keeps its share of the balance, and the balance shrinks as fast as it did.
+    """
+    opening = sum(flow["opening"] for flow in past)
+    if not opening or not past[-1]["opening"]:
+        return {target: [(0.0, *NOTHING)] * AHEAD for target in TARGETS}
+    shrinks = (owed / past[-1]["opening"]) ** (1 / len(past))
+    return {
+        target: [
+            (sum(flow[target] for flow in past) / opening * owed * shrinks**t, *NOTHING)
+            for t in range(AHEAD)
+        ]
+        for target in TARGETS
+    }
 
 
 def test_months(months: pl.DataFrame, seed: int) -> list[int]:
@@ -231,7 +259,7 @@ def test_pool(cik: int, models: Path, files: Path) -> list[tuple[Any, ...]]:
                 ]
                 for method, found in forecasts(known, history):
                     for target in TARGETS:
-                        for t, (value, low, high) in enumerate(found[target]):
+                        for t, values in enumerate(found[target]):
                             rows.append(
                                 (
                                     cik,
@@ -241,9 +269,7 @@ def test_pool(cik: int, models: Path, files: Path) -> list[tuple[Any, ...]]:
                                     method,
                                     t + 1,
                                     target,
-                                    value,
-                                    low,
-                                    high,
+                                    *values,
                                     real[t][target],
                                 )
                             )

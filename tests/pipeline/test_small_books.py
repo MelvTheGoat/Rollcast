@@ -76,7 +76,7 @@ def test_books_are_forecast_and_compared_with_the_same_loans(pool: Path) -> None
     found = pl.DataFrame(rows, schema=small_books.COLUMNS, orient="row")
     assert set(found["size"]) == {300, 500}
     assert set(found["history"]) == {3, 6, 12}
-    methods = {*(f"model_{w}" for w in small_books.WEIGHTS), "no_model", "last_three_months"}
+    methods = {*(f"model_{w}" for w in small_books.WEIGHTS), "no_model", "same_rates"}
     assert set(found["method"]) == methods
     # A year of data is needed before and after the report date.
     assert found["month"].min() >= month_number(FIRST) + 11  # type: ignore[operator]
@@ -86,8 +86,9 @@ def test_books_are_forecast_and_compared_with_the_same_loans(pool: Path) -> None
     assert cash["actual"].is_between(80_000, 160_000).all()
     model = cash.filter(pl.col("method") == "model_40")
     assert ((model["forecast"] / model["actual"] - 1).abs() < 0.25).all()
-    # A range needs three moves, so three files are not enough.
-    assert model.filter(pl.col("history") == 3)["low"].is_null().all()
+    # Three files are enough for a range, and each range holds its forecast.
+    assert set(model["history"]) >= {3}
+    assert model.select((pl.col("forecast").is_between("low", "high")).all()).item()
     assert model.filter(pl.col("history") == 12)["low"].is_not_null().all()
 
 
@@ -105,3 +106,11 @@ def test_loans_that_left_for_another_reason_are_not_in_the_file(pool: Path) -> N
     one = file.row(0, named=True)
     assert one["interest_rate"] == 6
     assert one["scheduled_payment"] == pytest.approx(193.33, abs=0.01)
+
+
+def test_the_same_rates_go_on_while_the_balance_shrinks() -> None:
+    newest = {"cash": 80.0, "defaults": 8.0, "net_loss": 4.0, "opening": 800.0}
+    before = {"cash": 100.0, "defaults": 10.0, "net_loss": 5.0, "opening": 1000.0}
+    found = small_books.same_rates([newest, before], owed=640.0)
+    assert [value[0] for value in found["cash"][:3]] == pytest.approx([64.0, 51.2, 40.96])
+    assert found["defaults"][0][0] == pytest.approx(6.4)

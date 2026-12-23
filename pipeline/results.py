@@ -16,10 +16,13 @@ from pipeline.backtest import HORIZONS, errors, load_histories, on_the_same_wind
 from pipeline.pool_history import TARGETS, History, month_date
 from pipeline.ranges import CORRECTS_ITSELF, RANGE, SIZES, with_past_errors
 from rollcast import spec
+from rollcast.ranges import normal_limit, usual_error
 
 RELEASES = "https://github.com/MelvTheGoat/Rollcast/releases"
 COMMAND = """uv run python -m pipeline.results --data work/cars --tests work/model/tests.parquet \\
   --scores work/model/payments.parquet --models work/model"""
+# Groups of months ahead, with the month whose usual error is shown.
+STEPS = {"1": 1, "2 to 3": 3, "4 to 5": 5, "6 to 12": 12}
 PAGE = Path("docs/results.md")
 SUMMARY = Path("track-record/backtest.json")
 NAMES = {
@@ -447,11 +450,53 @@ def _group_part(entries: list[dict[str, Any]]) -> list[str]:
     ]
 
 
+def _month_group() -> pl.Expr:
+    group = pl.lit(None, pl.String)
+    for name, last in reversed(STEPS.items()):
+        group = pl.when(pl.col("step") <= last).then(pl.lit(name)).otherwise(group)
+    return group
+
+
+def usual_errors(rows: pl.DataFrame) -> pl.DataFrame:
+    """The usual error, as a share, that makes the ranges hold as much as they should.
+
+    The largest books show it best, because luck with single loans matters least there.
+    """
+    limit = normal_limit(RANGE)
+    miss = pl.col("actual") - pl.col("forecast")
+    months = pl.when(miss > 0).then("months_high").otherwise("months_low")
+    left = miss**2 - months**2 - (limit * pl.col("luck")) ** 2
+    needed = left.clip(0).sqrt() / pl.col("level")
+    return (
+        rows.filter(pl.col("size") == pl.col("size").max(), pl.col("level") > 0)
+        .group_by("target", _month_group().alias("months"))
+        .agg((100 * needed.quantile(RANGE)).alias("needed"))
+    )
+
+
+def _usual_part(rows: pl.DataFrame, titles: dict[str, str]) -> list[str]:
+    found = {(row[0], row[1]): row[2] for row in usual_errors(rows).iter_rows()}
+    table = [
+        [months, *(f"{found[target, months]:.1f}% ({_used(target, step)})" for target in titles)]
+        for months, step in STEPS.items()
+    ]
+    return [
+        "A part of each range is the usual error of such forecasts, as a share of the forecast. "
+        "This is the share that would make the ranges of the largest books hold exactly "
+        f"{RANGE:.0%}. The share that the tool uses is in brackets.",
+        markdown(["Month", *titles.values()], table),
+    ]
+
+
+def _used(target: str, step: int) -> str:
+    return f"{100 * usual_error(target, step - 1, 12.0):.1f}%"
+
+
 def _small_part(path: Path) -> list[str]:
     """The lender tool on small samples of the pools."""
     rows = pl.read_parquet(path)
     used = f"model_{spec.load('engine')['built_in_weight']}"
-    names = {used: "with model", "no_model": "without", "last_three_months": "same as before"}
+    names = {used: "with model", "no_model": "without", "same_rates": "same as before"}
     keys = ["size", "history", "target", "method"]
     year = rows.group_by("cik", "month", *keys).agg(pl.col("forecast", "actual").sum())
     gap = (pl.col("forecast") - pl.col("actual")).abs().sum()
@@ -469,10 +514,9 @@ def _small_part(path: Path) -> list[str]:
             line += [_bold_if_best(mine, name) for name in names]
         lines.append(line)
     heads = [f"{title}, {name}" for title in targets.values() for name in names.values()]
-    inside = (
-        rows.filter(pl.col("method") == used, pl.col("low").is_not_null())
-        .group_by("size", "history", "target")
-        .agg(100 * pl.col("actual").is_between("low", "high").mean())
+    ranged = rows.filter(pl.col("method") == used, pl.col("low").is_not_null())
+    inside = ranged.group_by("size", "history", "target").agg(
+        100 * pl.col("actual").is_between("low", "high").mean()
     )
     shares = {tuple(row[:3]): row[3] for row in inside.iter_rows()}
     held = [
@@ -495,11 +539,13 @@ def _small_part(path: Path) -> list[str]:
         "with what those loans did in the next 12 months. The built-in model came from the time "
         "before. New loans are not part of this test.",
         'The error for 12 months in total. "Without" means only the moves in the file. "Same as '
-        'before" repeats the average of the last three months. A file with three months has two.',
+        'before" keeps the last three months: the same share of the balance is paid or lost, and '
+        "the balance shrinks as fast as it did. A file with three months has only two of these.",
         markdown(["Loans", "Months in the file", "Books", *heads], lines),
         "The share of single months in which the result was inside the range, which should be "
-        f"{RANGE:.0%}. With three months there is too little history for a range.",
+        f"{RANGE:.0%}.",
         markdown(["Loans", "Months in the file", *targets.values()], held),
+        *(_usual_part(ranged, targets) if "luck" in rows.columns else []),
         "The built-in model counts as much as a fixed number of the user's own loans in each "
         f"group. The tool uses {used[6:]}. This is the average error for other numbers.",
         markdown(["Counts as", *(f"{size:,} loans" for size in sizes)], tried),

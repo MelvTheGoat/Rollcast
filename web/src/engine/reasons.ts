@@ -4,7 +4,7 @@
 // risk falls, the more that group of facts explains.
 
 import reasonsFile from "../../../src/rollcast/spec/reasons.json" with { type: "json" };
-import { SIZE, middleOf, type BuiltIn, type Facts, type LoanMoves } from "./builtIn.ts";
+import { SIZE, kindOf, middleOf, type BuiltIn, type Facts, type LoanMoves } from "./builtIn.ts";
 import { PAID_OFF, cell } from "./moves.ts";
 import { STATUSES } from "./trees.ts";
 import { percent, whole } from "./values.ts";
@@ -21,13 +21,12 @@ export function causeFinder(model: BuiltIn, byLoan: LoanMoves, facts: Facts[]): 
   return (loan) => {
     const mine = facts[loan] ?? {};
     const place = mine.status_at_date ?? 0;
-    const { kind, time, change } = byLoan.parts;
-    const first = kind(loan, 0) * SIZE + place * STATUSES;
+    const { time, change } = byLoan.parts;
+    const first = kindOf(byLoan.parts, loan, 0) * SIZE + place * STATUSES;
     /** The log of the odds that the loan falls further behind. */
     const odds = (changed: Facts): number => {
-      const scores = new Float64Array(SIZE);
       const row = Float32Array.from(model.loan.facts, (name) => changed[name] ?? Number.NaN);
-      model.loan.addScores([row], 1 << place, scores);
+      const scores = model.loan.scores(row, Int32Array.of(1 << place));
       let [worse, rest] = [0, 0];
       for (let j = 0; j < STATUSES; j++) {
         const score = (scores[place * STATUSES + j] ?? 0) + cell(change, place, j);

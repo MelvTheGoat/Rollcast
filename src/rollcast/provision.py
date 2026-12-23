@@ -9,7 +9,7 @@ from rollcast.recovery import OldDefaults
 from rollcast.settings import Settings
 
 SWEEP = 6
-SMALL = 1e-7  # a loan has ended when less than this share of it is left
+SMALL = 1e-6  # a loan has ended when less than this share of it is left
 
 
 def stages(days_late: Numbers, settings: Settings) -> Numbers:

@@ -6,6 +6,7 @@
 
 import carLoans from "../../../src/rollcast/models/car_loans.json" with { type: "json" };
 import smallBusiness from "../../../src/rollcast/models/small_business.json" with { type: "json" };
+import { inPieces, runTasks, type ScoreTask } from "./crew.ts";
 import type { Loans } from "./loans.ts";
 import { median } from "./mapping.ts";
 import { DEFAULT, OPEN, PAID_OFF, add, cell, matrix, sum, zeros, type Matrix, type Moving } from "./moves.ts";
@@ -18,13 +19,12 @@ const AHEAD = 12;
 const SCORES = [300, 850] as const;
 /** Places for one loan: 5 open statuses by 7 next statuses. */
 export const SIZE = OPEN * STATUSES;
-const ALL = (1 << OPEN) - 1;
 
 const at = (list: ArrayLike<number> | undefined, i: number): number => list?.[i] ?? Number.NaN;
 const isKnown = (value: number): boolean => !Number.isNaN(value);
 
 export interface BuiltIn {
-  id: string;
+  id: ModelId;
   name: string;
   learnedFrom: string;
   loan: Trees;
@@ -35,10 +35,11 @@ export interface BuiltIn {
 }
 
 const files = { car_loans: carLoans, small_business: smallBusiness };
-const loaded = new Map<string, BuiltIn>();
+export type ModelId = keyof typeof files;
+const loaded = new Map<ModelId, BuiltIn>();
 
 /** Read a model that ships with Rollcast. It is read once. */
-export function loadModel(id: keyof typeof files): BuiltIn {
+export function loadModel(id: ModelId): BuiltIn {
   let model = loaded.get(id);
   if (!model) {
     const file = files[id];
@@ -143,8 +144,13 @@ function inMonths(facts: Facts, ahead: number, longest = Infinity): Facts {
   };
 }
 
-const listed = (trees: Trees, facts: Facts): Float32Array =>
-  Float32Array.from(trees.facts, (name) => facts[name] ?? Number.NaN);
+/** The facts of many loans in a row, in the order that the trees expect. */
+function listed(trees: Trees, facts: Facts[]): Float32Array {
+  const list = new Float32Array(facts.length * trees.facts.length);
+  let place = 0;
+  for (const mine of facts) for (const name of trees.facts) list[place++] = mine[name] ?? Number.NaN;
+  return list;
+}
 
 /** Turn 7 scores into chances that add up to 1. */
 export function chances(scores: ArrayLike<number>): number[] {
@@ -208,18 +214,47 @@ export function ownPast(moves: Seen[]): Matrix {
 /** From the safest next status to the worst one. */
 const ORDER = [PAID_OFF, 0, 1, 2, 3, 4, DEFAULT];
 
-/** What a loan's chances are made of. All parts are factors that are multiplied. */
-interface Parts {
+/** What the chances of the loans are made of. All parts are factors that are multiplied. */
+export interface Parts {
   count: number;
   /** For each loan, 35 factors. */
   loan: Float64Array;
   /** For each kind of month, 35 factors. */
   time: Float64Array;
-  /** For each loan and step, the kind of month. */
-  kind: (loan: number, step: number) => number;
+  /** The kinds of month of each group of loans, one after the other. */
+  kinds: Int32Array;
+  /** The number of steps that each group has in "kinds". */
+  steps: number;
+  /** For each loan, its group. */
+  group: Int32Array;
   /** What the user's own past adds to the scores. */
   change: Matrix;
 }
+
+/** The parts of some of the loans, with only the months that they need. */
+export function partsOf(all: Parts, from: number, to: number, steps: number): Parts {
+  const groups = new Map<number, number>();
+  const group = all.group.slice(from, to).map((old) => {
+    if (!groups.has(old)) groups.set(old, groups.size);
+    return groups.get(old) as number;
+  });
+  const months = new Map<number, number>();
+  const kinds = new Int32Array(groups.size * steps);
+  for (const [old, mine] of groups) {
+    for (let step = 0; step < steps; step++) {
+      const kind = all.kinds[old * all.steps + step] as number;
+      if (!months.has(kind)) months.set(kind, months.size);
+      kinds[mine * steps + step] = months.get(kind) as number;
+    }
+  }
+  const time = new Float64Array(months.size * SIZE);
+  for (const [old, mine] of months) time.set(all.time.subarray(old * SIZE, (old + 1) * SIZE), mine * SIZE);
+  return { count: to - from, loan: all.loan.slice(from * SIZE, to * SIZE), time, kinds, steps, group, change: all.change };
+}
+
+/** The kind of month of a loan in one step. */
+export const kindOf = ({ kinds, steps, group }: Parts, loan: number, step: number): number =>
+  kinds[(group[loan] as number) * steps + step] as number;
 
 /** The chances of each open loan, ready to look ahead. */
 export class LoanMoves {
@@ -253,9 +288,10 @@ export class LoanMoves {
 
   /** The chances of one loan in one step. A later status is never safer than a less late one. */
   private fill(out: Float64Array, loan: number, step: number, factors: Float64Array): void {
-    const { loan: loans, time, kind: kindOf } = this.parts;
+    const { loan: loans, time } = this.parts;
+    const above = this.above;
     const mine = loan * SIZE;
-    const kind = kindOf(loan, step) * SIZE;
+    const kind = kindOf(this.parts, loan, step) * SIZE;
     for (let i = 0; i < OPEN; i++) {
       const row = i * STATUSES;
       let total = 0;
@@ -269,10 +305,10 @@ export class LoanMoves {
       for (let place = STATUSES - 1; place >= 0; place--) {
         const k = row + (ORDER[place] as number);
         atLeast += (out[k] as number) / total;
-        const before = i ? (this.above[place] as number) : 0;
-        const kept = place ? Math.max(atLeast, before) : 1;
-        this.above[place] = kept;
-        out[k] = Math.max(0, kept - after);
+        const before = i ? (above[place] as number) : 0;
+        const kept = place === 0 ? 1 : atLeast > before ? atLeast : before;
+        above[place] = kept;
+        out[k] = kept > after ? kept - after : 0;
         after = kept;
       }
     }
@@ -327,65 +363,91 @@ function rowsToLearnFrom(loans: Loans): { rows: number[]; weight: (i: number) =>
 }
 
 /** Score the open loans and fit the model to the moves in the file. */
-export function fitModel(
+export async function fitModel(
   model: BuiltIn,
   loans: Loans,
   open: number[],
   steps: number,
-): { byLoan: LoanMoves; facts: Facts[] } {
+): Promise<{ byLoan: LoanMoves; facts: Facts[] }> {
   const read = factReader(loans);
   const { rows, weight } = rowsToLearnFrom(loans);
   const earlier = rows.map(read);
   const before = rows.map((i) => at(loans.status, i));
-  const wanted = before.map((status) => 1 << status);
-  const past = new Float64Array(rows.length * SIZE);
-  model.loan.addScores(earlier.map((mine) => listed(model.loan, mine)), wanted, past);
-  model.time.addScores(earlier.map((mine) => listed(model.time, inMonths(mine, 0))), wanted, past);
+  const wanted = Int32Array.from(before, (status) => 1 << status);
+  const facts = open.map(read);
+  // Loans with the same age and months left are one group. They share their time part.
+  const groups = new Map<string, number>();
+  const kinds = new Map<string, number>();
+  const kindList: number[] = [];
+  const timeRows: Facts[] = [];
+  const group = Int32Array.from(facts, (mine) => {
+    const name = `${mine.month}|${mine.age}|${mine.months_left}`;
+    const known = groups.get(name);
+    if (known !== undefined) return known;
+    for (let step = 0; step < steps; step++) {
+      const time = inMonths(mine, step, engine.built_in_longest);
+      const key = `${time.age}|${time.months_left}|${time.months_ahead}|${time.season}`;
+      let kind = kinds.get(key);
+      if (kind === undefined) {
+        kinds.set(key, (kind = kinds.size));
+        timeRows.push(time);
+      }
+      kindList.push(kind);
+    }
+    groups.set(name, groups.size);
+    return groups.size - 1;
+  });
+  const [past, pastTime, loan, time] = await Promise.all([
+    scoreAll(model, "loan", listed(model.loan, earlier), wanted),
+    scoreAll(model, "time", listed(model.time, earlier.map((mine) => inMonths(mine, 0))), wanted),
+    scoreAll(model, "loan", listed(model.loan, facts), open.length),
+    scoreAll(model, "time", listed(model.time, timeRows), timeRows.length),
+  ]);
+  past.forEach((score, k) => {
+    past[k] = score + (pastTime[k] as number);
+  });
   const seen = rows.map((i, k): Seen => {
     const from = at(before, k);
     const scores = past.subarray(k * SIZE + from * STATUSES, k * SIZE + (from + 1) * STATUSES);
     return { scores, from, to: at(loans.next, i), weight: weight(i) };
   });
-  const change = ownPast(seen);
-
-  const facts = open.map(read);
-  const scores = new Float64Array(open.length * SIZE);
-  // Loans with the same age and months left share their time part, and so do many months.
-  const pairs = new Map<string, number>();
-  const kinds = new Map<string, number>();
-  const kindOf: Int32Array[] = [];
-  const timeRows: Float32Array[] = [];
-  model.loan.addScores(facts.map((mine) => listed(model.loan, mine)), ALL, scores);
-  const pairOf = facts.map((mine) => {
-    const name = `${mine.month}|${mine.age}|${mine.months_left}`;
-    let pair = pairs.get(name);
-    if (pair === undefined) {
-      pairs.set(name, (pair = pairs.size));
-      kindOf.push(
-        Int32Array.from({ length: steps }, (_, step) => {
-          const time = inMonths(mine, step, engine.built_in_longest);
-          const key = `${time.age}|${time.months_left}|${time.months_ahead}|${time.season}`;
-          let kind = kinds.get(key);
-          if (kind === undefined) {
-            kinds.set(key, (kind = kinds.size));
-            timeRows.push(listed(model.time, time));
-          }
-          return kind;
-        }),
-      );
-    }
-    return pair;
-  });
-  const time = new Float64Array(timeRows.length * SIZE);
-  model.time.addScores(timeRows, ALL, time);
   const byLoan = new LoanMoves({
     count: open.length,
-    loan: toFactors(scores),
+    loan: toFactors(loan),
     time: toFactors(time),
-    kind: (loan, step) => at(kindOf[at(pairOf, loan)], step),
-    change,
+    kinds: Int32Array.from(kindList),
+    steps,
+    group,
+    change: ownPast(seen),
   });
   return { byLoan, facts };
+}
+
+/** Score many loans, in pieces that can be worked on side by side. */
+async function scoreAll(
+  model: BuiltIn,
+  part: "loan" | "time",
+  facts: Float32Array,
+  wanted: Int32Array | number,
+): Promise<Float64Array> {
+  const width = model[part].facts.length;
+  const count = typeof wanted === "number" ? wanted : wanted.length;
+  const all = (from: number, to: number): Int32Array =>
+    typeof wanted === "number" ? new Int32Array(to - from).fill((1 << OPEN) - 1) : wanted.slice(from, to);
+  const pieces = inPieces(count, 2000).map(([from, to]) => (): ScoreTask => ({
+    kind: "score",
+    model: model.id,
+    part,
+    facts: facts.slice(from * width, to * width),
+    wanted: all(from, to),
+  }));
+  const found = new Float64Array(count * SIZE);
+  let place = 0;
+  for (const scores of await runTasks(pieces)) {
+    found.set(scores, place);
+    place += scores.length;
+  }
+  return found;
 }
 
 /** The value of the middle loan, or NaN if no loan has this fact. */

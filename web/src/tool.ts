@@ -83,14 +83,14 @@ export class Tool {
     };
   }
 
-  forecast(settings: Settings): Result {
+  async forecast(settings: Settings): Promise<Result> {
     if (!this.checked || !this.mapping) throw new Error("Check the file first.");
     const before = this.checked.settings;
     if (readingPart(settings) !== readingPart(before)) this.check(this.mapping, this.reportDate, settings);
     else if (learningPart(settings) !== learningPart(before)) this.prepared = null;
     this.checked = { ...this.checked, settings };
-    this.prepared ??= prepare(this.checked);
-    this.result = makeForecast(this.checked, this.prepared);
+    this.prepared ??= await prepare(this.checked);
+    this.result = await makeForecast(this.checked, this.prepared);
     return this.result;
   }
 

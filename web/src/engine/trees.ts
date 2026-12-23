@@ -60,48 +60,58 @@ export class Trees {
   }
 
   /**
-   * Add the scores of many loans to "out", which has 5 times 7 places for each loan. "wanted" has
-   * one bit for each status, for all loans or for each one. All of them are scored in one walk.
+   * Give 5 times 7 scores for each loan. "facts" has the facts of all loans in a row. "wanted" has
+   * one bit for each status that must be scored, for each loan.
    */
-  addScores(facts: Float32Array[], wanted: number | number[], out: Float64Array): void {
+  scores(facts: Float32Array, wanted: Int32Array): Float64Array {
+    const width = this.facts.length;
+    const count = wanted.length;
+    const out = new Float64Array(count * OPEN * STATUSES);
     // One tree after the other for a group of loans is faster than one loan after the other.
-    for (let first = 0; first < facts.length; first += AT_ONCE) {
-      const last = Math.min(facts.length, first + AT_ONCE);
+    for (let first = 0; first < count; first += AT_ONCE) {
+      const last = Math.min(count, first + AT_ONCE);
       let tree = 0;
       for (let status = 0; status < STATUSES; status++) {
         for (let k = this.counts[status] ?? 0; k > 0; k--) {
           const start = this.starts[tree++] as number;
           for (let loan = first; loan < last; loan++) {
-            const mask = typeof wanted === "number" ? wanted : (wanted[loan] as number);
-            this.walk(start, mask, facts[loan] as Float32Array, out, loan * OPEN * STATUSES + status);
+            this.walk(start, wanted[loan] as number, facts, loan * width, out, loan * OPEN * STATUSES + status);
           }
         }
       }
     }
+    return out;
   }
 
-  private walk(first: number, wanted: number, facts: Float32Array, out: Float64Array, place: number): void {
+  /** Go down one tree with the facts of one loan, for all wanted statuses at once. */
+  private walk(
+    first: number,
+    wanted: number,
+    facts: Float32Array,
+    mine: number,
+    out: Float64Array,
+    place: number,
+  ): void {
     const { nodes, decimals, statusFact } = this;
     let node = first;
     let mask = wanted;
-    for (;;) {
-      const following = nodes[node + 1] as number;
-      if (following < 0) break;
+    let following = nodes[node + 1] as number;
+    while (following >= 0) {
       const which = nodes[node] as number;
       const limit = decimals[node + 2] as number;
       if ((which & 255) === statusFact) {
         // Statuses up to the limit go one way and the others go the other way.
         const low = limit < 0 ? 0 : mask & ((1 << Math.min(OPEN, Math.floor(limit) + 1)) - 1);
         const high = mask & ~low;
-        if (low && high) this.walk(following, low, facts, out, place);
+        if (low && high) this.walk(following, low, facts, mine, out, place);
         node = high ? following + 4 : following;
         if (high) mask = high;
-        continue;
+      } else {
+        const value = facts[mine + (which & 255)] as number;
+        // NaN is the only value that is not equal to itself. It means "empty".
+        node = value > limit || (which > 255 && value !== value) ? following + 4 : following;
       }
-      const value = facts[which & 255] as number;
-      // NaN is the only value that is not equal to itself. It means "empty".
-      if (value > limit || (which > 255 && value !== value)) node = following + 4;
-      else node = following;
+      following = nodes[node + 1] as number;
     }
     const value = decimals[node + 3] as number;
     for (let at = place; mask; mask >>= 1, at += STATUSES) {

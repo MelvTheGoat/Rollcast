@@ -1,7 +1,7 @@
 // The page's side of the web worker.
 
 import workerFile from "./worker.ts?worker&url";
-import type { Jobs, Reply } from "./worker.ts";
+import type { Jobs, Reply, Setup } from "./worker.ts";
 
 interface Waiting {
   resolve: (answer: unknown) => void;
@@ -17,12 +17,27 @@ function startWorker(): Worker {
   return new Worker(address, { type: "module" });
 }
 
+const MOST_HELPERS = 4;
+
+/** Start workers that share the heavy work of the tool, one for each part of the processor. */
+function startHelpers(tool: Worker): void {
+  const count = Math.min(MOST_HELPERS, navigator.hardwareConcurrency || 1);
+  if (count < 2) return;
+  const ports = Array.from({ length: count }, () => {
+    const { port1, port2 } = new MessageChannel();
+    startWorker().postMessage({ job: "help", port: port2 } satisfies Setup, [port2]);
+    return port1;
+  });
+  tool.postMessage({ job: "crew", ports } satisfies Setup, ports);
+}
+
 export class Client {
   private readonly worker = startWorker();
   private readonly waiting = new Map<number, Waiting>();
   private next = 1;
 
   constructor() {
+    startHelpers(this.worker);
     this.worker.addEventListener("message", ({ data }: MessageEvent<Reply>) => {
       const job = this.waiting.get(data.id);
       if (!job) return;

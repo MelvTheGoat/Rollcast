@@ -26,7 +26,7 @@ async function forecast(style: "ifrs9" | "cecl"): Promise<{ tool: Tool; result: 
   const tool = new Tool();
   const { mapping } = await tool.open(book());
   const { settings } = tool.check(mapping, null, null);
-  return { tool, result: tool.forecast({ ...settings, provision: { ...settings.provision, style } }) };
+  return { tool, result: await tool.forecast({ ...settings, provision: { ...settings.provision, style } }) };
 }
 
 /** The rows of a CSV without quotes inside. */
@@ -66,11 +66,11 @@ test("a loan name that looks like a formula cannot run in a spreadsheet", async 
 test("a change of scenario keeps the test on the past, and a change of bands checks the file again", async () => {
   const { tool, result } = await forecast("ifrs9");
   const { settings } = result;
-  const worse = tool.forecast({ ...settings, scenarios: settings.scenarios.map((one) => ({ ...one, unemployment_change: 6 })) });
+  const worse = await tool.forecast({ ...settings, scenarios: settings.scenarios.map((one) => ({ ...one, unemployment_change: 6 })) });
   expect(worse.backtest).toEqual(result.backtest);
   expect(worse.provision.total).toBeGreaterThan(result.provision.total);
-  const bands = tool.forecast({ ...settings, late_bands: [15, 45, 75, 105] });
+  const bands = await tool.forecast({ ...settings, late_bands: [15, 45, 75, 105] });
   expect(bands.settings.late_bands).toEqual([15, 45, 75, 105]);
   // The same settings give the same answer again.
-  expect(tool.forecast(settings)).toEqual(result);
+  expect(await tool.forecast(settings)).toEqual(result);
 });

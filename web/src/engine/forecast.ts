@@ -1,16 +1,17 @@
 // Make a full forecast from checked loans: cash, losses, provision and late loans.
 
 import web from "../../package.json" with { type: "json" };
-import { chooseModel, fitModel, isSameKind, type BuiltIn, type Facts, type LoanMoves } from "./builtIn.ts";
+import { chooseModel, fitModel, isSameKind, partsOf, type BuiltIn, type Facts, type LoanMoves } from "./builtIn.ts";
+import { inPieces, runTasks, type Ahead, type Economy, type LossTask, type MoneyTask } from "./crew.ts";
 import { scenarioMoves, scenarioPushes } from "./economy.ts";
 import type { CheckedLoans, Loans, Problem } from "./loans.ts";
-import { DEFAULT, OPEN, cell, learnMoves, sum, type Matrix, type Moves, type Moving } from "./moves.ts";
-import { project, type Book, type Totals } from "./project.ts";
+import { DEFAULT, OPEN, cell, learnMoves, sum, type Matrix, type Moves } from "./moves.ts";
+import { addTotals, project, type Book, type Totals } from "./project.ts";
 import { expectedLoss, lifetimeSteps, oldDefaultLosses, stageOf } from "./provision.ts";
 import { MEASURES, pastRange, type Range } from "./ranges.ts";
 import { causeFinder } from "./reasons.ts";
 import { learnRecovery, oldDefaults, recoveries, type OldDefault, type Recovery } from "./recovery.ts";
-import { STEPS_IN_YEAR, statusLabels, type Change, type Settings, type Scenario, type TimeStep } from "./settings.ts";
+import { STEPS_IN_YEAR, statusLabels, type Change, type Settings, type TimeStep } from "./settings.ts";
 import { engine, statuses } from "./spec.ts";
 import { dayParts, isoDate, lastDay, percent, readDate, whole } from "./values.ts";
 
@@ -103,7 +104,7 @@ const at = (list: ArrayLike<number> | undefined, i: number): number => list?.[i]
 const orZero = (value: number): number => (Number.isNaN(value) ? 0 : value);
 
 /** Learn from all rows and take the open loans of the last step. */
-export function learn(loans: Loans, settings: Settings): Learned {
+export async function learn(loans: Loans, settings: Settings): Promise<Learned> {
   const aYear = STEPS_IN_YEAR[settings.time_step];
   const open: number[] = [];
   for (let i = 0; i < loans.count; i++) {
@@ -128,7 +129,7 @@ export function learn(loans: Loans, settings: Settings): Learned {
   }
   // Fit the built-in model to the moves in the file.
   const own = learnMoves(loans, settings, model.payments);
-  const { byLoan, facts } = fitModel(model, loans, open, Math.max(settings.steps, lifetimeSteps(book, settings)));
+  const { byLoan, facts } = await fitModel(model, loans, open, Math.max(settings.steps, lifetimeSteps(book, settings)));
   const weights = own.counted.map((count) => count + engine.built_in_weight);
   const ownWeight = sum(own.counted) / sum(weights);
   const isSame = isSameKind(model, loans, open);
@@ -151,12 +152,12 @@ export interface Prepared {
 }
 
 /** Learn from the loans and test the engine on their own past. */
-export function prepare(checked: CheckedLoans): Prepared {
+export async function prepare(checked: CheckedLoans): Promise<Prepared> {
   const { loans, settings } = usable(checked);
-  const learned = learn(loans, settings);
+  const learned = await learn(loans, settings);
   const { book, moves, recovery } = learned;
   const likely = pastRange(book, moves, recovery.curve, settings.steps, settings.range);
-  const [backtest, backtestNote] = makeBacktest(checked);
+  const [backtest, backtestNote] = await makeBacktest(checked);
   return { learned, likely, backtest, backtestNote };
 }
 
@@ -176,13 +177,15 @@ function usable(checked: CheckedLoans): { loans: Loans; settings: Settings; repo
 }
 
 /** Turn checked loans into a result in the shared format. */
-export function makeForecast(checked: CheckedLoans, prepared = prepare(checked)): Result {
+export async function makeForecast(checked: CheckedLoans, ready?: Prepared): Promise<Result> {
   const { loans, settings, reportDate } = usable(checked);
-  const { learned, likely, backtest, backtestNote } = prepared;
+  const { learned, likely, backtest, backtestNote } = ready ?? (await prepare(checked));
   const { book, moves, old } = learned;
   const dates = stepDates(reportDate, settings.steps, settings.time_step);
   const { codes, words } = loans.texts.currency ?? { codes: [], words: [] };
   const currency = words[codes.find((code) => code >= 0) ?? -1];
+  const flows = await runScenarios(learned, settings.scenarios, settings, dates.length);
+  const { provision } = await makeProvision(learned, loans, settings);
   return {
     version: 1,
     rollcast_version: web.version,
@@ -206,11 +209,8 @@ export function makeForecast(checked: CheckedLoans, prepared = prepare(checked))
       own_weight: moves.ownWeight,
       built_in: learned.fitted?.model.id ?? null,
     },
-    scenarios: settings.scenarios.map((scenario) => ({
-      id: scenario.id,
-      steps: forecastSteps(learned, scenario, settings, dates, likely),
-    })),
-    provision: makeProvision(learned, loans, settings).provision,
+    scenarios: settings.scenarios.map(({ id }, i) => ({ id, steps: forecastSteps(flows[i], dates, likely) })),
+    provision,
     backtest,
     late_loans: lateLoans(learned, loans, settings),
   };
@@ -225,18 +225,93 @@ export function stepDates(start: string, steps: number, timeStep: TimeStep): str
   );
 }
 
-/** The moves at each step of a scenario, for each loan if there is a built-in model. */
-function movingUnder({ moves, fitted }: Learned, scenario: Change, settings: Settings, steps: number): Moving {
-  if (!fitted) return scenarioMoves(moves.chance, moves.weights, scenario, settings, steps);
-  const pushes = scenarioPushes(moves.chance, scenario, settings, steps);
-  return fitted.byLoan.inEconomy(pushes, scenario.early_payoff_change);
+const PIECE = 5000; // loans
+
+/** What a scenario does to the moves of each loan. */
+const economyOf = ({ moves }: Learned, scenario: Change, settings: Settings, steps: number): Economy => ({
+  worse: scenarioPushes(moves.chance, scenario, settings, steps),
+  payoffChange: scenario.early_payoff_change,
+});
+
+/** Some of the loans, with all that is needed to look ahead. */
+function someLoans({ book, moves }: Learned, byLoan: LoanMoves, from: number, to: number, steps: number): Ahead {
+  const part: Book = {
+    count: to - from,
+    balance: book.balance.slice(from, to),
+    rate: book.rate.slice(from, to),
+    payment: book.payment.slice(from, to),
+    stepsLeft: book.stepsLeft.slice(from, to),
+    status: book.status.slice(from, to),
+  };
+  return { book: part, parts: partsOf(byLoan.parts, from, to, steps), payments: moves.payments };
 }
 
-/** Project the book under one scenario. Return the totals and the recoveries. */
-export function runScenario(learned: Learned, scenario: Change, settings: Settings, steps: number): [Totals, number[]] {
-  const { book, moves, recovery, old } = learned;
-  const totals = project(book, movingUnder(learned, scenario, settings, steps), moves.payments);
-  return [totals, recoveries(scenarioCurve(recovery.curve, scenario), totals.defaults, old)];
+type Flows = [Totals, number[]];
+
+/** Project the book under some scenarios. Return the totals and the recoveries of each one. */
+export async function runScenarios(
+  learned: Learned,
+  scenarios: Change[],
+  settings: Settings,
+  steps: number,
+): Promise<Flows[]> {
+  const { book, moves, recovery, old, fitted } = learned;
+  let all: Totals[];
+  if (fitted) {
+    const economies = scenarios.map((scenario) => economyOf(learned, scenario, settings, steps));
+    const pieces = inPieces(book.count, PIECE).map(([from, to]) => (): MoneyTask => ({
+      kind: "money",
+      economies,
+      ...someLoans(learned, fitted.byLoan, from, to, steps),
+    }));
+    const found = await runTasks(pieces);
+    all = scenarios.map((_, i) => addTotals(found.flatMap((piece) => piece[i] ?? [])));
+  } else {
+    all = scenarios.map((scenario) =>
+      project(book, scenarioMoves(moves.chance, moves.weights, scenario, settings, steps), moves.payments),
+    );
+  }
+  return all.map((totals, i) => {
+    const curve = scenarioCurve(recovery.curve, scenarios[i] as Change);
+    return [totals, recoveries(curve, totals.defaults, old)];
+  });
+}
+
+/** The loss of each loan under each scenario. */
+async function lossesUnder(
+  learned: Learned,
+  settings: Settings,
+  curves: number[][],
+  stage: number[],
+): Promise<Float64Array[]> {
+  const { book, moves, fitted } = learned;
+  const { scenarios } = settings;
+  const steps = lifetimeSteps(book, settings);
+  if (!fitted) {
+    return scenarios.map((scenario, i) => {
+      const moving = scenarioMoves(moves.chance, moves.weights, scenario, settings, steps);
+      return expectedLoss(book, moving, moves.payments, curves[i] ?? [], settings, stage);
+    });
+  }
+  const economies = scenarios.map((scenario, i) => ({
+    ...economyOf(learned, scenario, settings, steps),
+    curve: curves[i] ?? [],
+  }));
+  const pieces = inPieces(book.count, PIECE).map(([from, to]) => (): LossTask => ({
+    kind: "loss",
+    economies,
+    settings,
+    stage: stage.slice(from, to),
+    ...someLoans(learned, fitted.byLoan, from, to, steps),
+  }));
+  const found = await runTasks(pieces);
+  return scenarios.map((_, i) => {
+    const all = new Float64Array(book.count);
+    found.forEach((piece, k) => {
+      all.set(piece[i] ?? [], k * PIECE);
+    });
+    return all;
+  });
 }
 
 /** The recovery curve under a scenario. It never adds up to more than 1. */
@@ -246,14 +321,9 @@ function scenarioCurve(curve: number[], scenario: Change): number[] {
   return changed.map((share) => share / total);
 }
 
-function forecastSteps(
-  learned: Learned,
-  scenario: Scenario,
-  settings: Settings,
-  dates: string[],
-  likely: Range | null,
-): ForecastStep[] {
-  const [totals, back] = runScenario(learned, scenario, settings, dates.length);
+function forecastSteps(flows: Flows | undefined, dates: string[], likely: Range | null): ForecastStep[] {
+  if (!flows) return [];
+  const [totals, back] = flows;
   return dates.map((date, t) => {
     const [principal, interest] = [totals.principal[t] ?? 0, totals.interest[t] ?? 0];
     const [failed, returned] = [totals.defaults[t] ?? 0, back[t] ?? 0];
@@ -295,28 +365,29 @@ export interface ProvisionDetail {
 }
 
 /** The provision, with the scenarios weighted. */
-export function makeProvision(learned: Learned, loans: Loans, settings: Settings): ProvisionDetail {
-  const { book, moves, recovery, old, open } = learned;
+export async function makeProvision(
+  learned: Learned,
+  loans: Loans,
+  settings: Settings,
+): Promise<ProvisionDetail> {
+  const { book, recovery, old, open } = learned;
   const isStaged = settings.provision.style === "ifrs9";
   const stage = open.map((i) => (isStaged ? stageOf(at(loans.numbers.days_late, i), settings) : 0));
   const discount = settings.provision.discount === "loan_rate";
-  const steps = lifetimeSteps(book, settings);
+  const curves = settings.scenarios.map((scenario) => scenarioCurve(recovery.curve, scenario));
+  const details = await lossesUnder(learned, settings, curves, stage);
   const loss = new Float64Array(book.count);
   const byScenario: Provision["by_scenario"] = [];
-  const details: Float64Array[] = [];
   const oldByScenario: number[][] = [];
   let oldTotal = 0;
-  for (const scenario of settings.scenarios) {
-    const moving = movingUnder(learned, scenario, settings, steps);
-    const curve = scenarioCurve(recovery.curve, scenario);
-    const mine = expectedLoss(book, moving, moves.payments, curve, settings, stage);
-    const oldLosses = oldDefaultLosses(old, curve, discount);
+  for (const [i, scenario] of settings.scenarios.entries()) {
+    const mine = details[i] ?? new Float64Array(book.count);
+    const oldLosses = oldDefaultLosses(old, curves[i] ?? [], discount);
     const oldLoss = sum(oldLosses);
     oldByScenario.push(oldLosses);
     mine.forEach((value, i) => {
       loss[i] = at(loss, i) + scenario.weight * value;
     });
-    details.push(mine);
     byScenario.push({ id: scenario.id, provision: sum(mine) + oldLoss });
     oldTotal += scenario.weight * oldLoss;
   }
@@ -435,7 +506,7 @@ function warningsFor(
 // The test on the user's own past
 
 /** Hide the last three steps, forecast them and compare. Also try a simple method. */
-export function makeBacktest(checked: CheckedLoans): [Result["backtest"], string | null] {
+export async function makeBacktest(checked: CheckedLoans): Promise<[Result["backtest"], string | null]> {
   const { loans, settings } = checked;
   if (!loans || checked.snapshots < 6) {
     return [null, "There is not enough history for a test on your past. It needs six snapshots."];
@@ -452,9 +523,11 @@ export function makeBacktest(checked: CheckedLoans): [Result["backtest"], string
   }
   const past = checked.asOf(isoDate(dayOf.get(-HIDDEN) ?? 0)).loans;
   if (!past) return [null, "The older rows could not be read on their own, so the test was skipped."];
-  const learned = learn(past, settings);
+  const learned = await learn(past, settings);
   const calm = { unemployment_change: 0, recovery_change: 0, early_payoff_change: 0 };
-  const [totals, back] = runScenario(learned, calm, settings, HIDDEN);
+  const [flows] = await runScenarios(learned, [calm], settings, HIDDEN);
+  if (!flows) throw new Error("the scenario has no result");
+  const [totals, back] = flows;
   const aYear = STEPS_IN_YEAR[settings.time_step];
   const known = new Set<string>();
   for (let i = 0; i < past.count; i++) {

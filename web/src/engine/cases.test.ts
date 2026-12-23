@@ -169,7 +169,7 @@ describe("engine", () => {
     expect(item.expected.map(() => next())).toEqual(item.expected);
   });
   test.each(engineCases.backtest)("$name", async (item) => {
-    const [found, note] = makeBacktest(await check(item.text));
+    const [found, note] = await makeBacktest(await check(item.text));
     expect(note).toBeNull();
     const rows = (found?.rows ?? []).filter((row) => row.measure === item.measure);
     close(rows.map((row) => row.actual), item.actual);

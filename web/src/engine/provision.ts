@@ -8,7 +8,7 @@ import { engine } from "./spec.ts";
 
 const SWEEP = 6;
 /** A loan has ended when less than this share of it is left. */
-const SMALL = 1e-7;
+const SMALL = 1e-6;
 
 /** The IFRS 9 stage of an open loan, from its days late. */
 export function stageOf(daysLate: number, settings: Settings): number {

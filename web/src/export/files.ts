@@ -22,11 +22,11 @@ function settingRows(value: unknown, path = ""): [string, Cell][] {
 const LOAN_NAMES = 2;
 
 /** Every loan with the loss that counts for it, so each total can be followed. */
-function loanSheet(result: Result, loans: Loans, prepared: Prepared): Sheet {
+async function loanSheet(result: Result, loans: Loans, prepared: Prepared): Promise<Sheet> {
   const { settings } = result;
   const { learned } = prepared;
   const labels = statusLabels(settings);
-  const detail = makeProvision(learned, loans, settings);
+  const detail = await makeProvision(learned, loans, settings);
   const { scenarios } = settings;
   const firstLoss = 9;
   const lossColumns = scenarios.map((_, k) => columnName(firstLoss + k));
@@ -312,7 +312,7 @@ function summarySheet(result: Result, provision: Sheet): Sheet {
 
 export async function workbook(result: Result, checked: CheckedLoans, prepared: Prepared): Promise<Blob> {
   if (!checked.loans) throw new Error("there are no loans");
-  const loans = loanSheet(result, checked.loans, prepared);
+  const loans = await loanSheet(result, checked.loans, prepared);
   const provision = provisionSheet(result, loans);
   const wide = { width: 44 };
   const money = { width: 18, style: "money" as const };
@@ -344,9 +344,9 @@ const toCsv = (rows: Cell[][]): Blob =>
 
 export const forecastCsv = (result: Result): Blob => toCsv(forecastSheet(result).rows);
 export const lateLoansCsv = (result: Result): Blob => toCsv(lateRows(result));
-export function loansCsv(result: Result, checked: CheckedLoans, prepared: Prepared): Blob {
+export async function loansCsv(result: Result, checked: CheckedLoans, prepared: Prepared): Promise<Blob> {
   if (!checked.loans) throw new Error("there are no loans");
-  return toCsv(loanSheet(result, checked.loans, prepared).rows.slice(1));
+  return toCsv((await loanSheet(result, checked.loans, prepared)).rows.slice(1));
 }
 export const settingsFile = (result: Result): Blob =>
   new Blob([`${JSON.stringify(result.settings, null, 2)}\n`], { type: "application/json" });

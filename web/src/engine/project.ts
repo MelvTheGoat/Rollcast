@@ -133,3 +133,18 @@ export function project(book: Book, moving: Moving, payments: Matrix): Totals {
   }
   return totals;
 }
+
+/** The totals of a book that was cut into pieces. */
+export function addTotals(pieces: Totals[]): Totals {
+  const [first, ...rest] = pieces;
+  if (!first) throw new Error("there is nothing to add up");
+  const add = (name: keyof Totals): number[] =>
+    first[name].map((value, t) => rest.reduce((total, piece) => total + (piece[name][t] ?? 0), value));
+  return {
+    principal: add("principal"),
+    interest: add("interest"),
+    defaults: add("defaults"),
+    defaultCount: add("defaultCount"),
+    balance: add("balance"),
+  };
+}

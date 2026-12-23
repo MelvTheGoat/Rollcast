@@ -1,0 +1,277 @@
+{
+  "version": 1,
+  "levels": {
+    "stop": "Rollcast cannot go on until this is fixed.",
+    "left_out": "The rows are not used.",
+    "changed": "A value was changed or worked out.",
+    "note": "Nothing was changed. Please look at it."
+  },
+  "checks": [
+    {
+      "id": "no_rows",
+      "level": "stop",
+      "title": "The file has no loans",
+      "action": "Nothing could be read.",
+      "meaning": "There are no rows under the column names."
+    },
+    {
+      "id": "missing_column",
+      "level": "stop",
+      "title": "A needed column is not matched",
+      "action": "Match the column, or add it to the file.",
+      "meaning": "Loan ID, balance, days late, interest rate, scheduled payment and one of end date, months left or weeks left are needed."
+    },
+    {
+      "id": "no_snapshot_date",
+      "level": "stop",
+      "title": "The date of the file is not known",
+      "action": "Match a snapshot date column, or type in the report date.",
+      "meaning": "Every row must describe a known date."
+    },
+    {
+      "id": "empty_column",
+      "level": "stop",
+      "title": "A needed column has no values that can be read",
+      "action": "Check the column that is matched, or fix it in the file.",
+      "meaning": "The column is matched, but every value is empty or not understood."
+    },
+    {
+      "id": "mixed_currency",
+      "level": "stop",
+      "title": "The file has more than one currency",
+      "action": "Split the file, one currency in each.",
+      "meaning": "Amounts in different currencies cannot be added up."
+    },
+    {
+      "id": "nothing_left",
+      "level": "stop",
+      "title": "No rows are left after the checks",
+      "action": "Fix the problems listed and try again.",
+      "meaning": "Every row was left out."
+    },
+    {
+      "id": "total_row",
+      "level": "left_out",
+      "title": "Total row",
+      "action": "The row was left out.",
+      "meaning": "A row that adds up the others would count every loan twice."
+    },
+    {
+      "id": "missing_loan_id",
+      "level": "left_out",
+      "title": "No loan ID",
+      "action": "The row was left out.",
+      "meaning": "Without an ID, a loan cannot be followed from month to month."
+    },
+    {
+      "id": "missing_snapshot_date",
+      "level": "left_out",
+      "title": "No snapshot date",
+      "action": "The row was left out.",
+      "meaning": "The date is empty or cannot be read."
+    },
+    {
+      "id": "missing_balance",
+      "level": "left_out",
+      "title": "No balance",
+      "action": "The row was left out.",
+      "meaning": "The balance is empty or cannot be read."
+    },
+    {
+      "id": "after_report_date",
+      "level": "left_out",
+      "title": "Row after the report date",
+      "action": "The row was left out.",
+      "meaning": "The forecast may use only what was known on the report date."
+    },
+    {
+      "id": "duplicate_same",
+      "level": "left_out",
+      "title": "Same loan twice, with the same values",
+      "action": "The first row was kept and the others were left out.",
+      "meaning": "The loan ID appears more than once on the same date."
+    },
+    {
+      "id": "duplicate_different",
+      "level": "left_out",
+      "title": "Same loan twice, with different values",
+      "action": "The first row was kept and the others were left out.",
+      "meaning": "The loan ID appears more than once on the same date and the rows do not agree. Please check which one is right."
+    },
+    {
+      "id": "extra_snapshot",
+      "level": "left_out",
+      "title": "More than one snapshot in the same month or week",
+      "action": "Only the latest snapshot in each month or week was kept.",
+      "meaning": "Rollcast works with one snapshot for each time step."
+    },
+    {
+      "id": "unreadable_value",
+      "level": "changed",
+      "title": "Value that cannot be read",
+      "action": "The value was treated as empty.",
+      "meaning": "The text is not a number or a date."
+    },
+    {
+      "id": "negative_balance",
+      "level": "changed",
+      "title": "Balance below zero",
+      "action": "The balance was set to 0.",
+      "meaning": "This often means that the borrower paid too much."
+    },
+    {
+      "id": "missing_days_late",
+      "level": "changed",
+      "title": "No days late",
+      "action": "The loan was treated as on time.",
+      "meaning": "Many systems leave this empty for loans that are on time. If yours does not, change the setting for empty days late."
+    },
+    {
+      "id": "negative_days_late",
+      "level": "changed",
+      "title": "Days late below zero",
+      "action": "Days late was set to 0.",
+      "meaning": "This often means that the borrower paid ahead."
+    },
+    {
+      "id": "missing_rate",
+      "level": "changed",
+      "title": "No interest rate",
+      "action": "The loan's own earlier rate was used. If there was none, the middle rate of the same product type was used.",
+      "meaning": "If the product type is empty, the middle rate of the file was used."
+    },
+    {
+      "id": "rate_out_of_range",
+      "level": "changed",
+      "title": "Interest rate that makes no sense",
+      "action": "The rate was treated as empty.",
+      "meaning": "The rate is below 0% or above 1,000% a year."
+    },
+    {
+      "id": "missing_payment",
+      "level": "changed",
+      "title": "No scheduled payment",
+      "action": "The loan's own earlier payment was used. If there was none, it was worked out from the balance, the rate and the time left.",
+      "meaning": "The payment is empty, 0 or below 0."
+    },
+    {
+      "id": "missing_end",
+      "level": "changed",
+      "title": "No end date or time left",
+      "action": "The loan's own earlier end date was used. If there was none, the time left was worked out from the balance, the rate and the payment.",
+      "meaning": "If that was not possible, the middle time left of the file was used."
+    },
+    {
+      "id": "past_end",
+      "level": "changed",
+      "title": "End date has passed but money is still owed",
+      "action": "One more payment period was assumed.",
+      "meaning": "The loan should have ended before the snapshot date."
+    },
+    {
+      "id": "start_after_snapshot",
+      "level": "changed",
+      "title": "Start date after the snapshot date",
+      "action": "The start date was treated as empty.",
+      "meaning": "A loan cannot be in the file before it starts."
+    },
+    {
+      "id": "end_before_start",
+      "level": "changed",
+      "title": "End date before the start date",
+      "action": "The start date was treated as empty.",
+      "meaning": "One of the two dates must be wrong."
+    },
+    {
+      "id": "score_out_of_range",
+      "level": "changed",
+      "title": "Credit score that makes no sense",
+      "action": "The score was treated as empty.",
+      "meaning": "The score is 0 or less, or above 1,000."
+    },
+    {
+      "id": "repeated_charge_off",
+      "level": "changed",
+      "title": "Same charge-off in more than one month",
+      "action": "Only the first one was counted.",
+      "meaning": "Some systems repeat the amount each month. Counting it again would overstate losses."
+    },
+    {
+      "id": "paid_off_with_balance",
+      "level": "changed",
+      "title": "Marked as paid off but money is still owed",
+      "action": "The balance was set to 0.",
+      "meaning": "Your system says the loan is closed, so the mark was trusted."
+    },
+    {
+      "id": "gone_as_default",
+      "level": "changed",
+      "title": "Late loan that left the file",
+      "action": "The loan was counted as a default.",
+      "meaning": "The loan was very late when last seen and is not in the next snapshot. It has no mark that says why."
+    },
+    {
+      "id": "gone_as_paid",
+      "level": "changed",
+      "title": "Loan that left the file",
+      "action": "The loan was counted as paid off.",
+      "meaning": "The loan was not very late when last seen and is not in the next snapshot. It has no mark that says why."
+    },
+    {
+      "id": "missing_snapshot",
+      "level": "note",
+      "title": "Month or week with no snapshot",
+      "action": "Moves across the gap are not used for learning.",
+      "meaning": "The history has a hole in it."
+    },
+    {
+      "id": "unknown_status",
+      "level": "note",
+      "title": "Lender status that was not understood",
+      "action": "Days late was used instead.",
+      "meaning": "The words do not match any known status."
+    },
+    {
+      "id": "date_order_unclear",
+      "level": "note",
+      "title": "Dates could be day first or month first",
+      "action": "Day first was used.",
+      "meaning": "No date in the file shows which one it is. Please check the setting."
+    },
+    {
+      "id": "payment_below_interest",
+      "level": "note",
+      "title": "Payment does not cover the interest",
+      "action": "Nothing was changed.",
+      "meaning": "The balance would grow each month. The rate or the payment may be wrong."
+    },
+    {
+      "id": "balance_above_original",
+      "level": "note",
+      "title": "Balance far above the original amount",
+      "action": "Nothing was changed.",
+      "meaning": "The balance is more than 1.5 times the amount lent."
+    },
+    {
+      "id": "late_longer_than_age",
+      "level": "note",
+      "title": "Late for longer than the loan has existed",
+      "action": "Nothing was changed.",
+      "meaning": "Days late or the start date may be wrong."
+    },
+    {
+      "id": "balance_jump",
+      "level": "note",
+      "title": "Balance grew by more than a tenth",
+      "action": "Nothing was changed.",
+      "meaning": "The balance rose by more than 10% since the snapshot before. It may be a new loan under an old ID."
+    },
+    {
+      "id": "personal_data",
+      "level": "note",
+      "title": "Column that may hold personal data",
+      "action": "The column was not used.",
+      "meaning": "Rollcast does not need names, contact details, age or sex. It is safer to remove them from the file."
+    }
+  ]
+}

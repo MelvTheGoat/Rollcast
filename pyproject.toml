@@ -7,13 +7,13 @@ requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 authors = [{ name = "MelvTheGoat" }]
-dependencies = []
+dependencies = ["fastexcel>=0.22", "jsonschema>=4.26", "polars>=2.2"]
 
 [project.urls]
 Source = "https://github.com/MelvTheGoat/Rollcast"
 
 [dependency-groups]
-dev = ["hypothesis", "mypy", "pip-audit", "pytest", "ruff"]
+dev = ["numpy", "types-jsonschema", "xlsxwriter", "hypothesis", "mypy", "pip-audit", "pytest", "ruff"]
 
 [build-system]
 requires = ["hatchling"]
@@ -43,3 +43,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-ra --strict-markers --strict-config"
 filterwarnings = ["error"]
+
+[[tool.mypy.overrides]]
+module = "xlsxwriter.*"
+ignore_missing_imports = true

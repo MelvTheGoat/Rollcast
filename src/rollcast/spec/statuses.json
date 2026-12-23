@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "statuses": [
+    {
+      "id": "on_time",
+      "label": "On time",
+      "meaning": "Not late, or late by less than the first late band."
+    },
+    {
+      "id": "late_1",
+      "label": "{from} to {to} days late",
+      "meaning": "In the first late band."
+    },
+    {
+      "id": "late_2",
+      "label": "{from} to {to} days late",
+      "meaning": "In the second late band."
+    },
+    {
+      "id": "late_3",
+      "label": "{from} to {to} days late",
+      "meaning": "In the third late band."
+    },
+    {
+      "id": "late_4",
+      "label": "{from} or more days late",
+      "meaning": "In the last late band, but not yet a default."
+    },
+    {
+      "id": "default",
+      "label": "Default",
+      "meaning": "Marked as failed by the lender, or late by the default limit or more."
+    },
+    {
+      "id": "paid_off",
+      "label": "Paid off",
+      "meaning": "Nothing is owed any more."
+    }
+  ],
+  "lender_words": {
+    "default": [
+      "charged off",
+      "charge off",
+      "chargeoff",
+      "written off",
+      "write off",
+      "writeoff",
+      "default",
+      "defaulted",
+      "loss",
+      "repossessed",
+      "repossession",
+      "foreclosed",
+      "bad debt",
+      "non performing written off"
+    ],
+    "paid_off": [
+      "paid off",
+      "paid",
+      "paid in full",
+      "closed",
+      "settled",
+      "fully paid",
+      "repaid",
+      "completed",
+      "prepaid",
+      "redeemed"
+    ],
+    "open": [
+      "active",
+      "open",
+      "current",
+      "performing",
+      "late",
+      "delinquent",
+      "in arrears",
+      "arrears",
+      "overdue",
+      "past due",
+      "non performing",
+      "npl",
+      "disbursed",
+      "live",
+      "normal",
+      "on time",
+      "watch",
+      "watchlist",
+      "substandard",
+      "doubtful"
+    ]
+  }
+}

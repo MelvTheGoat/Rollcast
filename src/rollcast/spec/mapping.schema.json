@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Rollcast column mapping",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "columns",
+    "options"
+  ],
+  "properties": {
+    "version": {
+      "const": 1,
+      "description": "Version of this format."
+    },
+    "columns": {
+      "type": "object",
+      "description": "For each Rollcast column, the name of the column in your file.",
+      "propertyNames": {
+        "enum": [
+          "loan_id",
+          "snapshot_date",
+          "balance",
+          "days_late",
+          "interest_rate",
+          "scheduled_payment",
+          "end_date",
+          "months_left",
+          "weeks_left",
+          "start_date",
+          "original_amount",
+          "credit_score",
+          "collateral_value",
+          "product_type",
+          "region",
+          "currency",
+          "lender_status",
+          "amount_paid",
+          "charged_off_amount",
+          "recovered_amount",
+          "payments_extended"
+        ]
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "date_order",
+        "decimal_mark",
+        "rate_unit",
+        "rate_period",
+        "days_late_unit",
+        "payment_every",
+        "empty_days_late"
+      ],
+      "properties": {
+        "date_order": {
+          "type": "string",
+          "description": "Order of day and month in dates such as 03/04/2026.",
+          "enum": [
+            "day_first",
+            "month_first"
+          ]
+        },
+        "decimal_mark": {
+          "type": "string",
+          "description": "The mark before the decimals.",
+          "enum": [
+            ".",
+            ","
+          ]
+        },
+        "rate_unit": {
+          "type": "string",
+          "description": "percent means 12.5 is 12.5%. fraction means 0.125 is 12.5%.",
+          "enum": [
+            "percent",
+            "fraction"
+          ]
+        },
+        "rate_period": {
+          "type": "string",
+          "description": "The time the interest rate covers.",
+          "enum": [
+            "year",
+            "month",
+            "week"
+          ]
+        },
+        "days_late_unit": {
+          "type": "string",
+          "description": "payments means the column counts missed payments, not days.",
+          "enum": [
+            "days",
+            "payments"
+          ]
+        },
+        "payment_every": {
+          "type": "string",
+          "description": "How often the scheduled payment is due.",
+          "enum": [
+            "week",
+            "two_weeks",
+            "month",
+            "quarter"
+          ]
+        },
+        "empty_days_late": {
+          "type": "string",
+          "description": "What an empty days late value means.",
+          "enum": [
+            "on_time",
+            "leave_out"
+          ]
+        }
+      },
+      "description": "How to read the values."
+    }
+  }
+}

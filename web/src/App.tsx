@@ -1,19 +1,227 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Client } from "./client.ts";
+import type { Result } from "./engine/forecast.ts";
+import type { Mapping } from "./engine/mapping.ts";
+import { mergeSettings, type Changes, type Settings } from "./engine/settings.ts";
+import { moneyFormat } from "./format.ts";
+import { saveBlob } from "./save.ts";
+import { CheckStep } from "./steps/CheckStep.tsx";
+import { FileStep } from "./steps/FileStep.tsx";
+import { LearnStep } from "./steps/LearnStep.tsx";
+import { MatchStep } from "./steps/MatchStep.tsx";
+import { ResultStep } from "./steps/ResultStep.tsx";
+import { SettingsForm } from "./steps/SettingsForm.tsx";
+import { TakeStep } from "./steps/TakeStep.tsx";
+import { TestStep } from "./steps/TestStep.tsx";
+import type { Checked, Download, Opened } from "./tool.ts";
+
+const CODE = "https://github.com/MelvTheGoat/Rollcast";
+
 export function App() {
+  const client = useRef<Client>(null);
+  const [work, setWork] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const [mapping, setMapping] = useState<Mapping | null>(null);
+  const [reportDate, setReportDate] = useState("");
+  const [checked, setChecked] = useState<Checked | null>(null);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+  const [isSample, setIsSample] = useState(false);
+  const [isOffline, setIsOffline] = useState(false);
+  const [goTo, setGoTo] = useState<string | null>(null);
+  /** Only the newest job may change the page. */
+  const newest = useRef(0);
+
+  const run = useCallback(async (text: string, job: (tool: Client, isNew: () => boolean) => Promise<void>) => {
+    const mine = ++newest.current;
+    const isNew = (): boolean => mine === newest.current;
+    setWork(text);
+    setError(null);
+    try {
+      client.current ??= new Client();
+      await job(client.current, isNew);
+    } catch (problem) {
+      if (isNew()) setError((problem as Error).message);
+    } finally {
+      if (isNew()) setWork(null);
+    }
+  }, []);
+
+  // Bring the next step into view once it is on the page.
+  useEffect(() => {
+    if (!goTo) return;
+    const title = document.getElementById(goTo);
+    title?.setAttribute("tabindex", "-1");
+    title?.focus({ preventScroll: true });
+    title?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [goTo]);
+
+  useEffect(() => {
+    if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
+    void navigator.serviceWorker.register("./offline.js").catch(() => undefined);
+    void navigator.serviceWorker.ready.then(() => {
+      setIsOffline(true);
+    });
+  }, []);
+
+  const open = (file: File, fromSample = false): void => {
+    setIsSample(fromSample);
+    setOpened(null);
+    setChecked(null);
+    setResult(null);
+    setSettings(null);
+    setReportDate("");
+    setGoTo(null);
+    void run(`Reading ${file.name}`, async (tool, isNew) => {
+      const answer = await tool.ask("open", { file }, (share) => {
+        if (isNew()) setWork(`Reading ${file.name}, ${Math.round(share * 100)}%`);
+      });
+      if (!isNew()) return;
+      setOpened(answer);
+      setMapping(answer.mapping);
+      setGoTo("match-title");
+    });
+  };
+
+  const check = (): void => {
+    if (!mapping) return;
+    setResult(null);
+    setGoTo(null);
+    void run("Checking your loans", async (tool, isNew) => {
+      const answer = await tool.ask("check", { mapping, reportDate: reportDate || null, settings: null });
+      if (!isNew()) return;
+      setChecked(answer);
+      setSettings(answer.settings);
+      setGoTo("check-title");
+      if (!answer.canGoOn || answer.case === "no_history") return;
+      setWork("Learning from your loans and testing the forecast");
+      const forecast = await tool.ask("forecast", { settings: answer.settings });
+      if (isNew()) setResult(forecast);
+    });
+  };
+
+  const forecast = (next: Settings): void => {
+    setSettings(next);
+    void run("Making the forecast", async (tool, isNew) => {
+      const answer = await tool.ask("forecast", { settings: next });
+      if (!isNew()) return;
+      setSettings(answer.settings);
+      setResult(answer);
+    });
+  };
+
+  const loadSettings = async (file: File): Promise<void> => {
+    if (!checked) return;
+    try {
+      forecast(mergeSettings(JSON.parse(await file.text()) as Changes, checked.settings.time_step));
+    } catch (problem) {
+      setError(`These settings cannot be used. ${(problem as Error).message}`);
+    }
+  };
+
+  const download = (kind: Download, name: string): void => {
+    void run("Making your file", async (tool) => {
+      saveBlob(await tool.ask("download", { kind }), name);
+    });
+  };
+
+  const isBusy = work !== null;
+  const money = moneyFormat(result?.book.currency ?? null);
+  const needsMoves = checked?.case === "no_history";
+
   return (
     <>
       <header>
         <p className="name">Rollcast</p>
+        <a href={CODE}>Code and docs</a>
       </header>
       <main>
         <h1>Forecast loan defaults, losses and collections cash</h1>
-        <p>This site is being built. The lender tool and the public forecasts are not ready yet.</p>
-        <p>
-          <a href="https://github.com/MelvTheGoat/Rollcast">See the code and the progress</a>
+        <p className="screen-only">
+          Give it your loan file. It learns from your own loans, tests itself on your past, and shows the cash, losses and
+          provision to expect. It is free and open.
         </p>
+        <FileStep busy={isBusy} isOffline={isOffline} onFile={open} onError={setError} />
+        {opened && mapping && (
+          <MatchStep
+            opened={opened}
+            mapping={mapping}
+            reportDate={reportDate}
+            busy={isBusy}
+            onMapping={setMapping}
+            onReportDate={setReportDate}
+            onGo={check}
+          />
+        )}
+        {checked && isSample && <p className="note sample">Sample data. These loans are made up.</p>}
+        {checked && <CheckStep checked={checked} money={money} />}
+        {checked?.canGoOn && settings && (
+          <section aria-label="Settings" className="screen-only">
+            {needsMoves && !result && (
+              <p className="note">
+                Three snapshots or more are needed to learn from your loans. This file has {checked.snapshots}. You can still
+                forecast with your own numbers: how many loans out of 100 move from one group to the next.
+              </p>
+            )}
+            <details open={needsMoves && !result}>
+              <summary>Settings: provision rules, recoveries, late bands and your own table of moves</summary>
+              <SettingsForm
+                key={JSON.stringify([settings.typed_moves, settings.late_bands, settings.provision])}
+                settings={settings}
+                needsMoves={needsMoves}
+                busy={isBusy}
+                onUse={forecast}
+              />
+              <p>
+                <label>
+                  Or use a settings file you saved before:{" "}
+                  <input
+                    type="file"
+                    accept=".json"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (file) void loadSettings(file);
+                    }}
+                  />
+                </label>
+              </p>
+            </details>
+          </section>
+        )}
+        {result && settings && (
+          <div className={isBusy ? "waiting" : undefined}>
+            <LearnStep result={result} />
+            <TestStep result={result} money={money} />
+            <ResultStep result={result} settings={settings} money={money} onChange={forecast} />
+            <TakeStep busy={isBusy} onDownload={download} />
+          </div>
+        )}
       </main>
+      <div className="status" role="status" aria-live="polite">
+        {work && <p>{work} …</p>}
+      </div>
+      <div role="alert">
+        {error && (
+          <p className="error">
+            {error}{" "}
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+              }}
+            >
+              Close
+            </button>
+          </p>
+        )}
+      </div>
       <footer>
-        <p>This is not investment, legal or accounting advice.</p>
-        <p>Cost to run this site each month: 0.</p>
+        <p>
+          This is not investment, legal or accounting advice. You and your accountant own the final provision. The method is
+          written down in <a href={`${CODE}/blob/main/docs/how-it-works.md`}>how it works</a>.
+        </p>
+        <p>No tracking, no cookies, no sign-up. Cost to run this site each month: 0.</p>
       </footer>
     </>
   );

@@ -1,27 +1,203 @@
+import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-test("the page has no known access problems", async ({ page }) => {
+const csv = (name: string, text: string) => ({ name, mimeType: "text/csv", buffer: Buffer.from(text) });
+
+async function openSample(page: Page, name = "Car loans"): Promise<void> {
+  await page.goto("/");
+  await page.getByRole("button", { name: `Sample: ${name}` }).click();
+  await page.getByRole("button", { name: "These are right, check my file" }).click();
+  await expect(page.getByRole("heading", { name: "7. Take it with you" })).toBeVisible();
+}
+
+/** A small book with seven months. The names are easy to find if they leak. */
+function smallBook(months = 7): string {
+  const rows = ["Loan ID,Snapshot Date,Balance,Days Late,Interest Rate,Monthly Payment,Months Left"];
+  for (let loan = 1; loan <= 40; loan++) {
+    for (let month = 1; month <= months; month++) {
+      const late = loan % 8 === 0 ? 30 * Math.max(0, month - 2) : 0;
+      rows.push(`SECRETLOAN${loan},2026-0${month}-28,${77777 - month * 900},${late},9.5,1500,${60 - month}`);
+    }
+  }
+  return rows.join("\n");
+}
+
+test("the empty page and the full result have no known access problems", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  const result = await new AxeBuilder({ page }).analyze();
-  expect(result.violations).toEqual([]);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await openSample(page);
+  await page.getByText("Settings: provision rules").click();
+  await page.getByText("Show as a table").first().click();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.emulateMedia({ colorScheme: "dark" });
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
-test("the page fits the screen", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  const extra = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
+test("the full result fits the screen", async ({ page }) => {
+  await openSample(page);
+  const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(extra).toBeLessThanOrEqual(0);
 });
 
-test("the page only talks to its own site", async ({ page, baseURL }) => {
-  const outside: string[] = [];
-  page.on("request", (request) => {
-    if (!request.url().startsWith(baseURL ?? "")) outside.push(request.url());
+for (const name of ["Car loans", "Small business loans", "Short personal loans"]) {
+  test(`the sample "${name}" goes from file to result and says it is made up`, async ({ page }) => {
+    await openSample(page, name);
+    await expect(page.getByText("Sample data. These loans are made up.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "5. The test on your past" })).toBeVisible();
+    await expect(page.getByText(/The simple method was off by/).first()).toBeVisible();
   });
-  await page.goto("/", { waitUntil: "networkidle" });
-  expect(outside).toEqual([]);
+}
+
+test("no request carries user data", async ({ page, context, baseURL }) => {
+  const seen: { url: string; method: string; body: string | null }[] = [];
+  context.on("request", (request) => {
+    seen.push({ url: request.url(), method: request.method(), body: request.postData() });
+  });
+  await page.goto("/");
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  const own = new Set((await page.evaluate(() => caches.keys())).length ? await page.evaluate(savedFiles) : []);
+  expect(own.size).toBeGreaterThan(5);
+
+  await page.getByLabel("Loan file", { exact: true }).setInputFiles(csv("SECRETNAME.csv", smallBook()));
+  await page.getByRole("button", { name: "These are right, check my file" }).click();
+  await expect(page.getByRole("heading", { name: "7. Take it with you" })).toBeVisible();
+  await page.getByRole("button", { name: "Adverse" }).click();
+  for (const label of ["Excel workbook with every step", "Loss for each loan, CSV", "Settings used"]) {
+    const waiting = page.waitForEvent("download");
+    await page.getByRole("button", { name: label }).click();
+    await waiting;
+  }
+
+  // Every request asks for a file of the site itself, by its plain name, and sends nothing.
+  for (const { url, method, body } of seen.filter(({ url }) => !url.startsWith("blob:"))) {
+    expect(method, url).toBe("GET");
+    expect(body, url).toBeNull();
+    expect(url.startsWith(baseURL ?? "none"), url).toBe(true);
+    expect(own.has(url) || url.endsWith("/offline.js"), url).toBe(true);
+    expect(url).not.toContain("SECRET");
+  }
+  // Nothing is left behind in the browser either.
+  const kept = await page.evaluate(async () => ({
+    storage: localStorage.length + sessionStorage.length,
+    databases: (await indexedDB.databases()).length,
+    cookies: document.cookie,
+  }));
+  expect(kept).toEqual({ storage: 0, databases: 0, cookies: "" });
+});
+
+async function savedFiles(): Promise<string[]> {
+  const cache = await caches.open((await caches.keys())[0] ?? "");
+  return (await cache.keys()).map(({ url }) => url);
+}
+
+test("the browser stops the page and its worker from reaching another site", async ({ page }) => {
+  await page.goto("/");
+  const send = async (): Promise<string> => {
+    try {
+      await fetch("https://example.com/", { method: "POST", body: "loans", mode: "no-cors" });
+      return "sent";
+    } catch {
+      return "stopped";
+    }
+  };
+  expect(await page.evaluate(send)).toBe("stopped");
+  const [worker] = await Promise.all([page.waitForEvent("worker"), page.getByRole("button", { name: /Sample: Car/ }).click()]);
+  expect(await worker.evaluate(send)).toBe("stopped");
+});
+
+test("the tool works with the internet switched off", async ({ page, context }) => {
+  await page.goto("/");
+  await expect(page.getByText(/switch off your internet now/)).toBeVisible();
+  await context.setOffline(true);
+  await page.reload();
+  await page.getByLabel("Loan file", { exact: true }).setInputFiles(csv("book.csv", smallBook()));
+  await page.getByRole("button", { name: "These are right, check my file" }).click();
+  await expect(page.getByRole("heading", { name: "7. Take it with you" })).toBeVisible();
+  await expect(page.getByText("Sample data.")).toHaveCount(0);
+});
+
+test("the workbook that is saved is a real Excel file", async ({ page }) => {
+  await openSample(page);
+  const waiting = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Excel workbook with every step" }).click();
+  const file = await waiting;
+  expect(file.suggestedFilename()).toBe("rollcast-forecast.xlsx");
+  expect(readFileSync(await file.path()).subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 3, 4]));
+});
+
+test("a worse economy raises the provision", async ({ page }) => {
+  await openSample(page);
+  const heading = page.getByRole("heading", { name: /^Provision/ });
+  const read = async (): Promise<number> => Number((await heading.innerText()).replace(/^.*: /, "").replace(/\D/g, ""));
+  const before = await read();
+  await page.getByRole("slider", { name: /Unemployment/ }).fill("8");
+  await expect.poll(read).toBeGreaterThan(before);
+});
+
+test("a file without history asks for the user's own numbers", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Loan file", { exact: true }).setInputFiles(csv("one.csv", smallBook(1)));
+  await page.getByRole("button", { name: "These are right, check my file" }).click();
+  await expect(page.getByText(/Three snapshots or more are needed/)).toBeVisible();
+  const go = page.getByRole("button", { name: "Forecast with these numbers" });
+  await expect(go).toBeDisabled();
+  await page.getByRole("button", { name: "Fill in example numbers" }).click();
+  await go.click();
+  await expect(page.getByText("not tested on your loans", { exact: true })).toBeVisible();
+  await expect(page.getByText(/There is no test, because/)).toBeVisible();
+});
+
+test("a file that cannot be read gives a clear message", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Loan file", { exact: true }).setInputFiles(csv("bad.xlsx", "this is not a workbook"));
+  await expect(page.getByRole("alert")).not.toBeEmpty();
+  await expect(page.getByRole("alert")).not.toContainText("Rollcast itself");
+});
+
+// The files hold the first 30 loans of the car loan sample, written with Polars.
+for (const kind of ["snappy", "zstd"]) {
+  test(`a Parquet file packed with ${kind} can be read under the privacy rules`, async ({ page }) => {
+    await page.goto("/");
+    await page.getByLabel("Loan file", { exact: true }).setInputFiles(`tests/files/sample-${kind}.parquet`);
+    await page.getByRole("button", { name: "These are right, check my file" }).click();
+    await expect(page.getByRole("heading", { name: "7. Take it with you" })).toBeVisible();
+  });
+}
+
+test("column matches can be saved and used again", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Loan file", { exact: true }).setInputFiles(csv("book.csv", smallBook()));
+  await page.getByLabel("Days late", { exact: true }).selectOption("");
+  await expect(page.getByText("Still needed: Days late.")).toBeVisible();
+  await page.getByLabel("Days late", { exact: true }).selectOption("Days Late");
+  const waiting = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save the matches for next month" }).click();
+  const saved = await (await waiting).path();
+  await page.getByLabel("Balance", { exact: true }).selectOption("");
+  await page.getByLabel("Saved matches").setInputFiles({ name: "m.json", mimeType: "application/json", buffer: readFileSync(saved) });
+  await expect(page.getByText("The saved matches are used.")).toBeVisible();
+  await expect(page.getByLabel("Balance", { exact: true })).toHaveValue("Balance");
+});
+
+test("the keyboard is enough to get a forecast and read a chart", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Sample: Car/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#match-title")).toBeFocused();
+  await page.getByRole("button", { name: "These are right, check my file" }).focus();
+  await page.keyboard.press("Enter");
+  const chart = page.getByRole("img", { name: /^Cash expected/ });
+  await chart.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".tip")).toContainText("Jan 2027");
+  await page.getByRole("button", { name: "backtest" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("A test on the past.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("A test on the past.")).toBeHidden();
 });

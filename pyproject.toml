@@ -9,6 +9,9 @@ license-files = ["LICENSE"]
 authors = [{ name = "MelvTheGoat" }]
 dependencies = ["fastexcel>=0.22", "jsonschema>=4.26", "numpy>=2.3", "polars>=2.2"]
 
+[project.scripts]
+rollcast = "rollcast.cli:main"
+
 [project.urls]
 Source = "https://github.com/MelvTheGoat/Rollcast"
 

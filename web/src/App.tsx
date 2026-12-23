@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Client } from "./client.ts";
+import type { Comparison } from "./engine/contact.ts";
 import type { Result } from "./engine/forecast.ts";
 import type { Mapping } from "./engine/mapping.ts";
 import { mergeSettings, type Changes, type Settings } from "./engine/settings.ts";
@@ -11,6 +12,7 @@ import { LearnStep } from "./steps/LearnStep.tsx";
 import { MatchStep } from "./steps/MatchStep.tsx";
 import { ResultStep } from "./steps/ResultStep.tsx";
 import { SettingsForm } from "./steps/SettingsForm.tsx";
+import { ContactStep } from "./steps/ContactStep.tsx";
 import { TakeStep } from "./steps/TakeStep.tsx";
 import { TestStep } from "./steps/TestStep.tsx";
 import type { Checked, Download, Opened } from "./tool.ts";
@@ -27,6 +29,7 @@ export function App() {
   const [checked, setChecked] = useState<Checked | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [result, setResult] = useState<Result | null>(null);
+  const [comparison, setComparison] = useState<Comparison | null>(null);
   const [isSample, setIsSample] = useState(false);
   const [isOffline, setIsOffline] = useState(false);
   const [goTo, setGoTo] = useState<string | null>(null);
@@ -70,6 +73,7 @@ export function App() {
     setOpened(null);
     setChecked(null);
     setResult(null);
+    setComparison(null);
     setSettings(null);
     setReportDate("");
     setGoTo(null);
@@ -87,6 +91,7 @@ export function App() {
   const check = (): void => {
     if (!mapping) return;
     setResult(null);
+    setComparison(null);
     setGoTo(null);
     void run("Checking your loans", async (tool, isNew) => {
       const answer = await tool.ask("check", { mapping, reportDate: reportDate || null, settings: null });
@@ -123,6 +128,20 @@ export function App() {
   const download = (kind: Download, name: string): void => {
     void run("Making your file", async (tool) => {
       saveBlob(await tool.ask("download", { kind }), name);
+    });
+  };
+
+  const split = (oneIn: number): void => {
+    void run("Making the two groups", async (tool) => {
+      saveBlob(await tool.ask("split", { oneIn }), `rollcast-groups-${result?.book.report_date ?? ""}.csv`);
+    });
+  };
+
+  const measure = (file: File): void => {
+    setComparison(null);
+    void run("Comparing the two groups", async (tool, isNew) => {
+      const answer = await tool.ask("measure", { file });
+      if (isNew()) setComparison(answer);
     });
   };
 
@@ -195,6 +214,14 @@ export function App() {
             <TestStep result={result} money={money} />
             <ResultStep result={result} settings={settings} money={money} onChange={forecast} />
             <TakeStep busy={isBusy} onDownload={download} />
+            <ContactStep
+              late={result.late_loans.length}
+              comparison={comparison}
+              busy={isBusy}
+              money={money}
+              onSplit={split}
+              onMeasure={measure}
+            />
           </div>
         )}
       </main>

@@ -163,6 +163,30 @@ test("a weekly file without history asks for the user's own numbers", async ({ p
   await expect(page.getByText(/The rest comes from the numbers you typed in/)).toBeVisible();
 });
 
+test("late loans can be split into two random groups and compared later", async ({ page }) => {
+  const open = async (months: number): Promise<void> => {
+    await page.goto("/");
+    await page.getByLabel("Loan file", { exact: true }).setInputFiles(csv("book.csv", smallBook(months)));
+    await page.getByRole("button", { name: "These are right, check my file" }).click();
+    await expect(page.getByRole("heading", { name: "8. Test if contact helps" })).toBeVisible();
+  };
+  await open(4);
+  await page.getByLabel("Loans that wait").selectOption("2");
+  const waiting = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save the two groups" }).click();
+  const saved = readFileSync(await (await waiting).path());
+  const rows = saved.toString("utf-8").trim().split("\r\n").slice(1);
+  expect(rows).toHaveLength(5);
+  expect(rows.filter((row) => row.includes(",wait,")).length).toBeGreaterThanOrEqual(2);
+
+  await page.getByLabel("Groups file from an earlier month").setInputFiles({ name: "groups.csv", mimeType: "text/csv", buffer: saved });
+  await expect(page.getByRole("alert")).toContainText("no snapshot after 2026-04-28");
+  await open(7);
+  await page.getByLabel("Groups file from an earlier month").setInputFiles({ name: "groups.csv", mimeType: "text/csv", buffer: saved });
+  await expect(page.getByRole("heading", { name: "What happened from 2026-04-28 to 2026-07-28" })).toBeVisible();
+  await expect(page.getByText(/That is too few to say anything/)).toBeVisible();
+});
+
 test("a file that cannot be read gives a clear message", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("Loan file", { exact: true }).setInputFiles(csv("bad.xlsx", "this is not a workbook"));

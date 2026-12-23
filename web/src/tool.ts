@@ -1,7 +1,8 @@
 // The work behind the page: open a file, check it, forecast, and make the files to take away.
 // It runs in a web worker, so the page stays smooth. Nothing here uses the network.
 
-import { forecastCsv, lateLoansCsv, loansCsv, settingsFile, workbook } from "./export/files.ts";
+import { forecastCsv, groupsCsv, lateLoansCsv, loansCsv, settingsFile, workbook } from "./export/files.ts";
+import { measureGroups, readGroups, type Comparison } from "./engine/contact.ts";
 import { hasModel } from "./engine/builtIn.ts";
 import { makeForecast, prepare, type Prepared, type Result } from "./engine/forecast.ts";
 import { checkLoans, type CheckedLoans, type Problem } from "./engine/loans.ts";
@@ -92,6 +93,20 @@ export class Tool {
     this.prepared ??= await prepare(this.checked);
     this.result = await makeForecast(this.checked, this.prepared);
     return this.result;
+  }
+
+  /** The late loans in two random groups, as a file. */
+  split(oneIn: number): Blob {
+    if (!this.result) throw new Error("Make a forecast first.");
+    const [seed = 1] = crypto.getRandomValues(new Uint32Array(1));
+    return groupsCsv(this.result, 1 + (seed % (2 ** 31 - 2)), oneIn);
+  }
+
+  /** Compare two groups that were saved earlier, with the loans that are open now. */
+  async measure(file: File): Promise<Comparison> {
+    if (!this.checked?.loans) throw new Error("Check the file first.");
+    const { members, made } = readGroups(await readTable(file, file.name));
+    return measureGroups(members, made, this.checked.loans, this.checked.settings.gone_default_days);
   }
 
   async download(kind: Download): Promise<Blob> {

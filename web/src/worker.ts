@@ -1,5 +1,6 @@
 // Runs the tool away from the page, so the page never freezes.
 
+import type { Comparison } from "./engine/contact.ts";
 import { doTask, setHelpers, type Helper, type Task } from "./engine/crew.ts";
 import type { Result } from "./engine/forecast.ts";
 import type { Mapping } from "./engine/mapping.ts";
@@ -12,6 +13,8 @@ export interface Jobs {
   check: { ask: { mapping: Mapping; reportDate: string | null; settings: Settings | null }; answer: Checked };
   forecast: { ask: { settings: Settings }; answer: Result };
   download: { ask: { kind: Download }; answer: Blob };
+  split: { ask: { oneIn: number }; answer: Blob };
+  measure: { ask: { file: File }; answer: Comparison };
 }
 export type Ask = { [Job in keyof Jobs]: { id: number; job: Job } & Jobs[Job]["ask"] }[keyof Jobs];
 export type Reply =
@@ -60,7 +63,7 @@ function useHelpers(ports: MessagePort[]): void {
   }
 }
 
-const KNOWN = new Set(["ReadError", "ForecastError", "SettingsError", "MappingError"]);
+const KNOWN = new Set(["ReadError", "ForecastError", "SettingsError", "MappingError", "ContactError"]);
 const tool = new Tool();
 
 function run(ask: Ask): unknown {
@@ -73,6 +76,10 @@ function run(ask: Ask): unknown {
       return tool.check(ask.mapping, ask.reportDate, ask.settings);
     case "forecast":
       return tool.forecast(ask.settings);
+    case "split":
+      return tool.split(ask.oneIn);
+    case "measure":
+      return tool.measure(ask.file);
     case "download":
       return tool.download(ask.kind);
   }

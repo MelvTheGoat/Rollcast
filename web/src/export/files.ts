@@ -1,5 +1,6 @@
 // The files a user can take away: an Excel workbook, CSV files and the settings.
 
+import { GROUP_COLUMNS, splitLate } from "../engine/contact.ts";
 import { makeProvision, type Prepared, type Result } from "../engine/forecast.ts";
 import { percent } from "../engine/values.ts";
 import type { CheckedLoans, Loans } from "../engine/loans.ts";
@@ -344,6 +345,24 @@ const toCsv = (rows: Cell[][]): Blob =>
 
 export const forecastCsv = (result: Result): Blob => toCsv(forecastSheet(result).rows);
 export const lateLoansCsv = (result: Result): Blob => toCsv(lateRows(result));
+/** The late loans in two random groups, in the order of the list. */
+export function groupsCsv(result: Result, seed: number, oneIn: number): Blob {
+  const groups = splitLate(result.late_loans, seed, oneIn);
+  return toCsv([
+    [...GROUP_COLUMNS],
+    ...result.late_loans.map((loan, i) => [
+      loan.loan_id,
+      groups[i] ?? "contact",
+      loan.days_late,
+      loan.balance,
+      loan.at_risk,
+      // As text, so that a spreadsheet does not write the date in its own way.
+      `split on ${result.book.report_date}`,
+      seed,
+    ]),
+  ]);
+}
+
 export async function loansCsv(result: Result, checked: CheckedLoans, prepared: Prepared): Promise<Blob> {
   if (!checked.loans) throw new Error("there are no loans");
   return toCsv((await loanSheet(result, checked.loans, prepared)).rows.slice(1));

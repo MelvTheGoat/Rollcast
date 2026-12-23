@@ -91,7 +91,6 @@ def make_forecast(checked: CheckedLoans) -> Result:
         settings["range"],
     )
     backtest, backtest_note = make_backtest(checked)
-    provision, loss = _provision(learned, settings)
     result: Result = {
         "version": 1,
         "rollcast_version": __version__,
@@ -118,9 +117,9 @@ def make_forecast(checked: CheckedLoans) -> Result:
             {"id": s["id"], "steps": _steps(learned, s, settings, dates, likely)}
             for s in settings["scenarios"]
         ],
-        "provision": provision,
+        "provision": _provision(learned, settings),
         "backtest": backtest,
-        "late_loans": _late_loans(learned, loss, settings),
+        "late_loans": _late_loans(learned, settings),
     }
     return result
 
@@ -187,8 +186,8 @@ def _steps(
     return result
 
 
-def _provision(learned: Learned, settings: Settings) -> tuple[dict[str, Any], Numbers]:
-    """The provision, and the expected loss of each open loan with the scenarios weighted."""
+def _provision(learned: Learned, settings: Settings) -> dict[str, Any]:
+    """The provision, with the scenarios weighted."""
     book, moves = learned.book, learned.moves
     days = learned.open_loans["days_late"].to_numpy().astype(np.float64)
     ifrs = settings["provision"]["style"] == "ifrs9"
@@ -224,7 +223,7 @@ def _provision(learned: Learned, settings: Settings) -> tuple[dict[str, Any], Nu
         "total": float(loss.sum()) + old_total,
         "groups": groups,
         "by_scenario": by_scenario,
-    }, loss
+    }
 
 
 def percent(share: float, places: int = 0) -> str:
@@ -242,11 +241,13 @@ def failure_chance(chance: Numbers, steps: int) -> Numbers:
     return value
 
 
-def _late_loans(learned: Learned, loss: Numbers, settings: Settings) -> list[dict[str, Any]]:
+def _late_loans(learned: Learned, settings: Settings) -> list[dict[str, Any]]:
     """Late loans, with most money at risk in the next step first."""
     chance, labels = learned.moves.chance, status_labels(settings)
     fails = failure_chance(chance, lifetime_steps(learned.book, settings))
+    # If everything comes back, a tiny rounding error must not decide the order.
     lost = 1 - float(learned.recovery.curve.sum())
+    lost = lost if lost > 1e-12 else 0.0
     late = learned.open_loans.filter(pl.col("place") > 0)
     owed_late = float(late["balance"].sum())
     step = "month" if settings["time_step"] == "month" else "week"
@@ -343,8 +344,10 @@ def make_backtest(checked: CheckedLoans) -> tuple[dict[str, Any] | None, str | N
     before = [
         actual_flows(loans, None, period, a_year) for period in range(-2 * HIDDEN + 1, -HIDDEN + 1)
     ]
+    # With exactly six snapshots, the first of these three steps has no opening balance.
+    usable = [flow for flow in before if flow["opening"]]
     simple = {
-        name: sum(flow[name] / flow["opening"] for flow in before if flow["opening"]) / HIDDEN
+        name: sum(flow[name] / flow["opening"] for flow in usable) / max(1, len(usable))
         for name in ("cash", "defaults", "net_loss")
     }
     owed = float(learned.book.balance.sum())

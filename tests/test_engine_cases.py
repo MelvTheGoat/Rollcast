@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from rollcast.economy import unemployment_path
-from rollcast.forecast import percent, step_dates
+from rollcast.forecast import make_backtest, percent, step_dates
 from rollcast.loans import check_loans
 from rollcast.mapping import guess_mapping
 from rollcast.moves import add_next_values, keep_order, learn_moves, planned_payments
@@ -113,6 +113,17 @@ def test_planned_payments(case: Any) -> None:
 @_each("random_numbers")
 def test_random_numbers(case: Any) -> None:
     assert random_numbers(case["seed"], len(case["expected"])) == case["expected"]
+
+
+@_each("backtest")
+def test_backtest(case: Any) -> None:
+    table = read_table(case["text"].encode(), "x.csv")
+    found, note = make_backtest(check_loans(table, guess_mapping(table).mapping))
+    assert note is None
+    assert found is not None
+    rows = [row for row in found["rows"] if row["measure"] == case["measure"]]
+    assert [row["actual"] for row in rows] == _close(case["actual"])
+    assert [row["simple_method"] for row in rows] == _close(case["simple_method"])
 
 
 @_each("percent")

@@ -636,6 +636,20 @@
       "expected": [0.6270739405881613, 0.002735721180215478, 0.5274470399599522]
     }
   ],
+  "backtest": [
+    {
+      "name": "with six snapshots the simple method uses the two steps that have a balance before them",
+      "work": [
+        "the loan pays 100 a month: 1000, 900, 800, then the hidden 700, 600, 500",
+        "shares paid before the test: 100 / 1000 and 100 / 900, so 0.10556 on average",
+        "800 is owed when the test starts, so the simple method says 800 x 0.10556 = 84.44 each month"
+      ],
+      "text": "Loan ID,Snapshot Date,Balance,Days Late,Interest Rate,Scheduled Payment,End Date,Amount Paid\nA,2024-01-31,1000,0,0,100,2024-11-30,100\nA,2024-02-29,900,0,0,100,2024-11-30,100\nA,2024-03-31,800,0,0,100,2024-11-30,100\nA,2024-04-30,700,0,0,100,2024-11-30,100\nA,2024-05-31,600,0,0,100,2024-11-30,100\nA,2024-06-30,500,0,0,100,2024-11-30,100\n",
+      "measure": "cash",
+      "actual": [100, 100, 100],
+      "simple_method": [84.44444444444444, 84.44444444444444, 84.44444444444444]
+    }
+  ],
   "percent": [
     {
       "share": 0.125,

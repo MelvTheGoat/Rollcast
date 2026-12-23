@@ -39,11 +39,7 @@ class Range:
     def around(self, name: str, step: int, value: float) -> tuple[float, float]:
         """The range around a forecast. The spread grows and shrinks with the forecast."""
         middle = self.middle[name][step]
-        size = "defaults" if name == "net_loss" else name
-        base = self.middle[size][step]
-        scale = 1.0
-        if name != "net_loss" and base > 0:
-            scale = value / base
+        scale = value / middle if name != "net_loss" and middle > 0 else 1.0
         low = value + (self.low[name][step] - middle) * scale
         high = value + (self.high[name][step] - middle) * scale
         if name != "net_loss":

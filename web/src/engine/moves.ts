@@ -42,41 +42,20 @@ export const matrix = (rows: number, columns: number, work: (i: number, j: numbe
 
 const at = (list: ArrayLike<number> | undefined, i: number): number => list?.[i] ?? Number.NaN;
 
-/** The moves of one step as a flat list. */
-export interface StepMoves {
-  size: number;
-  from: Int32Array;
-  to: Int32Array;
-  chance: Float64Array;
-}
-
 /** The moves of each loan at each step of a forecast. The first step has the number 0. */
 export interface Moving {
   steps: number;
-  /** The list is only good until the next call. */
-  at: (step: number, loan: number) => StepMoves;
+  /**
+   * A table of moves as one list, with 7 places for each open status. The list is only good until
+   * the next call.
+   */
+  at: (step: number, loan: number) => Float64Array;
 }
 
-/** One table of moves as a flat list, without the moves that never happen. */
-function stepMoves(chance: Matrix): StepMoves {
-  const list = chance.flatMap((row, i) => row.flatMap((value, j) => (value ? [[i, j, value] as const] : [])));
-  return {
-    size: list.length,
-    from: Int32Array.from(list, (move) => move[0]),
-    to: Int32Array.from(list, (move) => move[1]),
-    chance: Float64Array.from(list, (move) => move[2]),
-  };
-}
-
-/** Every loan follows the same table in each step. A table that is used twice is made once. */
+/** Every loan follows the same table in each step. */
 export function sameForAll(tables: Matrix[]): Moving {
-  const made = new Map<Matrix, StepMoves>();
-  const steps = tables.map((table) => {
-    let moves = made.get(table);
-    if (!moves) made.set(table, (moves = stepMoves(table)));
-    return moves;
-  });
-  return { steps: steps.length, at: (step) => steps[step] as StepMoves };
+  const steps = tables.map((table) => Float64Array.from(table.slice(0, OPEN).flat()));
+  return { steps: steps.length, at: (step) => steps[step] as Float64Array };
 }
 
 /** Count the moves in the history and mix them with a starting table. */

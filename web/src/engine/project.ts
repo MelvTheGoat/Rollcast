@@ -3,7 +3,7 @@
 // For each loan we keep, for each open status, the chance that the loan is there and the balance
 // expected there. One step is then simple arithmetic.
 
-import { DEFAULT, OPEN, PAID_OFF, type Matrix, type Moving, type StepMoves } from "./moves.ts";
+import { DEFAULT, OPEN, PAID_OFF, type Matrix, type Moving } from "./moves.ts";
 import { STATUSES } from "./trees.ts";
 
 /** The open loans on the report date. Each list has one value for each loan. */
@@ -55,7 +55,7 @@ export class Walker {
   }
 
   /** Move the loan by one step. "endsNow" is true in the step of its end date. */
-  step(moves: StepMoves, payments: Float64Array, rate: number, payment: number, endsNow: boolean): void {
+  step(moves: Float64Array, payments: Float64Array, rate: number, payment: number, endsNow: boolean): void {
     const { chance, balance, nextChance, nextBalance } = this;
     nextChance.fill(0);
     nextBalance.fill(0);
@@ -63,42 +63,38 @@ export class Walker {
     let interest = 0;
     let defaults = 0;
     let defaultChance = 0;
-    const { size, from, to, chance: shares } = moves;
-    for (let m = 0; m < size; m++) {
-      const i = from[m] as number;
+    for (let i = 0; i < OPEN; i++) {
       const here = chance[i] as number;
-      const share = shares[m] as number;
-      if (here === 0 || share === 0) continue;
-      const j = to[m] as number;
-      const part = here * share;
-      const owed = (balance[i] as number) * share;
-      const fullInterest = owed * rate;
-      if (j === PAID_OFF) {
-        principal += owed;
-        interest += fullInterest;
-        continue;
+      if (here === 0) continue;
+      const row = i * STATUSES;
+      const owed = balance[i] as number;
+      const due = owed * rate;
+      const full = (owed + due) * (1 - 1e-9);
+      const planned = payment * here;
+      let cleared = moves[row + PAID_OFF] as number;
+      for (let j = 0; j <= DEFAULT; j++) {
+        const share = moves[row + j] as number;
+        const count = payments[row + j] as number;
+        const paid = count * planned;
+        // The last payment clears the loan. So does the end date of a loan that is on time.
+        if (j !== DEFAULT && (paid >= full || (endsNow && i === 0 && j === 0))) {
+          cleared += share;
+          continue;
+        }
+        const paidInterest = Math.min(paid, count * due);
+        const paidDown = Math.min(paid - paidInterest, owed);
+        principal += share * paidDown;
+        interest += share * paidInterest;
+        if (j === DEFAULT) {
+          defaults += share * (owed - paidDown);
+          defaultChance += share * here;
+        } else {
+          nextChance[j] = (nextChance[j] as number) + share * here;
+          nextBalance[j] = (nextBalance[j] as number) + share * (owed - paidDown);
+        }
       }
-      const count = payments[i * STATUSES + j] as number;
-      const paid = count * payment * part;
-      const paidInterest = Math.min(paid, count * fullInterest);
-      const paidDown = Math.min(paid - paidInterest, owed);
-      if (j === DEFAULT) {
-        principal += paidDown;
-        interest += paidInterest;
-        defaults += owed - paidDown;
-        defaultChance += part;
-        continue;
-      }
-      // The last payment clears the loan. So does the end date of a loan that is on time.
-      if (paid >= (owed + fullInterest) * (1 - 1e-9) || (endsNow && i === 0 && j === 0)) {
-        principal += owed;
-        interest += fullInterest;
-        continue;
-      }
-      principal += paidDown;
-      interest += paidInterest;
-      nextChance[j] = (nextChance[j] as number) + part;
-      nextBalance[j] = (nextBalance[j] as number) + owed - paidDown;
+      principal += cleared * owed;
+      interest += cleared * due;
     }
     this.principal = principal;
     this.interest = interest;

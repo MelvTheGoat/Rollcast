@@ -27,7 +27,7 @@ export function causeFinder(model: BuiltIn, byLoan: LoanMoves, facts: Facts[]): 
     const odds = (changed: Facts): number => {
       const scores = new Float64Array(SIZE);
       const row = Float32Array.from(model.loan.facts, (name) => changed[name] ?? Number.NaN);
-      model.loan.addScores(row, 1 << place, scores);
+      model.loan.addScores([row], 1 << place, scores);
       let [worse, rest] = [0, 0];
       for (let j = 0; j < STATUSES; j++) {
         const score = (scores[place * STATUSES + j] ?? 0) + cell(change, place, j);

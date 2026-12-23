@@ -366,7 +366,7 @@ function lateLoans(learned: Learned, loans: Loans, settings: Settings): LateLoan
   const result = late.map(({ i, loan }) => {
     const place = at(loans.status, i);
     const [owed, days] = [at(balance, i), at(daysLate, i)];
-    const mine = calm?.at(0, loan).chance;
+    const mine = calm?.at(0, loan);
     let [falls, risk] = [0, 0];
     for (let j = place + 1; j <= DEFAULT; j++) {
       falls += cell(moves.chance, place, j);

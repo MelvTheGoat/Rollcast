@@ -8,7 +8,7 @@ import carLoans from "../../../src/rollcast/models/car_loans.json" with { type: 
 import smallBusiness from "../../../src/rollcast/models/small_business.json" with { type: "json" };
 import type { Loans } from "./loans.ts";
 import { median } from "./mapping.ts";
-import { DEFAULT, OPEN, PAID_OFF, add, cell, matrix, sum, zeros, type Matrix, type Moving, type StepMoves } from "./moves.ts";
+import { DEFAULT, OPEN, PAID_OFF, add, cell, matrix, sum, zeros, type Matrix, type Moving } from "./moves.ts";
 import { STEPS_IN_YEAR, type Settings } from "./settings.ts";
 import { engine } from "./spec.ts";
 import { STATUSES, Trees } from "./trees.ts";
@@ -241,16 +241,11 @@ export class LoanMoves {
       }),
     );
     // One list that is filled again for each loan and step.
-    const moves: StepMoves = {
-      size: SIZE,
-      from: Int32Array.from({ length: SIZE }, (_, k) => Math.floor(k / STATUSES)),
-      to: Int32Array.from({ length: SIZE }, (_, k) => k % STATUSES),
-      chance: new Float64Array(SIZE),
-    };
+    const moves = new Float64Array(SIZE);
     return {
       steps: worse.length,
       at: (step, loan) => {
-        this.fill(moves.chance, loan, step, factors[step] as Float64Array);
+        this.fill(moves, loan, step, factors[step] as Float64Array);
         return moves;
       },
     };
@@ -289,7 +284,7 @@ export class LoanMoves {
     const [mine, all] = [zeros(OPEN, STATUSES), zeros(OPEN, STATUSES)];
     const counts = new Array<number>(OPEN).fill(0);
     for (let loan = 0; loan < this.parts.count; loan++) {
-      const { chance } = moving.at(0, loan);
+      const chance = moving.at(0, loan);
       const place = at(status, loan);
       counts[place] = (counts[place] ?? 0) + 1;
       chance.forEach((value, k) => {
@@ -340,13 +335,16 @@ export function fitModel(
 ): { byLoan: LoanMoves; facts: Facts[] } {
   const read = factReader(loans);
   const { rows, weight } = rowsToLearnFrom(loans);
-  const seen = rows.map((i): Seen => {
-    const [facts, from] = [read(i), at(loans.status, i)];
-    const scores = new Float64Array(SIZE);
-    model.loan.addScores(listed(model.loan, facts), 1 << from, scores);
-    model.time.addScores(listed(model.time, inMonths(facts, 0)), 1 << from, scores);
-    const mine = scores.subarray(from * STATUSES, (from + 1) * STATUSES);
-    return { scores: mine, from, to: at(loans.next, i), weight: weight(i) };
+  const earlier = rows.map(read);
+  const before = rows.map((i) => at(loans.status, i));
+  const wanted = before.map((status) => 1 << status);
+  const past = new Float64Array(rows.length * SIZE);
+  model.loan.addScores(earlier.map((mine) => listed(model.loan, mine)), wanted, past);
+  model.time.addScores(earlier.map((mine) => listed(model.time, inMonths(mine, 0))), wanted, past);
+  const seen = rows.map((i, k): Seen => {
+    const from = at(before, k);
+    const scores = past.subarray(k * SIZE + from * STATUSES, k * SIZE + (from + 1) * STATUSES);
+    return { scores, from, to: at(loans.next, i), weight: weight(i) };
   });
   const change = ownPast(seen);
 
@@ -357,8 +355,8 @@ export function fitModel(
   const kinds = new Map<string, number>();
   const kindOf: Int32Array[] = [];
   const timeRows: Float32Array[] = [];
-  const pairOf = facts.map((mine, k) => {
-    model.loan.addScores(listed(model.loan, mine), ALL, scores, k * SIZE);
+  model.loan.addScores(facts.map((mine) => listed(model.loan, mine)), ALL, scores);
+  const pairOf = facts.map((mine) => {
     const name = `${mine.month}|${mine.age}|${mine.months_left}`;
     let pair = pairs.get(name);
     if (pair === undefined) {
@@ -379,9 +377,7 @@ export function fitModel(
     return pair;
   });
   const time = new Float64Array(timeRows.length * SIZE);
-  timeRows.forEach((row, k) => {
-    model.time.addScores(row, ALL, time, k * SIZE);
-  });
+  model.time.addScores(timeRows, ALL, time);
   const byLoan = new LoanMoves({
     count: open.length,
     loan: toFactors(scores),

@@ -3,6 +3,7 @@
 
 export const STATUSES = 7;
 const OPEN = 5;
+const AT_ONCE = 256;
 
 /** The trees as they are in the file. Each list of numbers is stored as text. */
 export interface PackedTrees {
@@ -59,14 +60,22 @@ export class Trees {
   }
 
   /**
-   * Add the scores of one loan to "out", which has 7 places for each of the 5 open statuses.
-   * "wanted" has one bit for each status. All of them are scored in one walk through each tree.
+   * Add the scores of many loans to "out", which has 5 times 7 places for each loan. "wanted" has
+   * one bit for each status, for all loans or for each one. All of them are scored in one walk.
    */
-  addScores(facts: Float32Array, wanted: number, out: Float64Array, start = 0): void {
-    let tree = 0;
-    for (let status = 0; status < STATUSES; status++) {
-      for (let k = this.counts[status] ?? 0; k > 0; k--) {
-        this.walk(this.starts[tree++] as number, wanted, facts, out, start + status);
+  addScores(facts: Float32Array[], wanted: number | number[], out: Float64Array): void {
+    // One tree after the other for a group of loans is faster than one loan after the other.
+    for (let first = 0; first < facts.length; first += AT_ONCE) {
+      const last = Math.min(facts.length, first + AT_ONCE);
+      let tree = 0;
+      for (let status = 0; status < STATUSES; status++) {
+        for (let k = this.counts[status] ?? 0; k > 0; k--) {
+          const start = this.starts[tree++] as number;
+          for (let loan = first; loan < last; loan++) {
+            const mask = typeof wanted === "number" ? wanted : (wanted[loan] as number);
+            this.walk(start, mask, facts[loan] as Float32Array, out, loan * OPEN * STATUSES + status);
+          }
+        }
       }
     }
   }

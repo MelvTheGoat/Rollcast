@@ -14,6 +14,8 @@ from pipeline.pool_history import DEFAULT, OPEN, TARGETS, Array, History
 
 Forecast = dict[str, Array]  # each target, for each month from the first forecast month
 MONTHS_NEEDED = 3
+RECENT = 6  # months of recoveries. Of 3, 6, 12 and all months, 6 gave the smallest errors
+MOST_BACK = 1.5
 AGES = 160  # months. No pool lives longer
 EVERYONE = ""
 
@@ -110,17 +112,28 @@ class Snapshot:
         self._own = {}
         for pool in self.pools:
             known = np.isfinite(pool.recovered) & np.isfinite(pool.charged_off)
-            money = np.array([pool.recovered[known].sum(), pool.charged_off[known].sum()])
-            self._own[pool.cik] = money
+            back, lost = pool.recovered[known], pool.charged_off[known]
+            money = np.array([back.sum(), lost.sum()])
+            recent = slice(-RECENT, None)
+            self._own[pool.cik] = [np.array([back[recent].sum(), lost[recent].sum()]), money]
             for group in (pool.lender, EVERYONE):
                 self.curves[group].add(pool)
                 self.money[group] += money
 
     def recovery_share(self, pool: History) -> float:
-        """What came back for each 1 charged off, from the pool, its lender or all pools."""
-        for back, lost in (self._own[pool.cik], self.money[pool.lender], self.money[EVERYONE]):
+        """What came back for each 1 charged off, from the pool, its lender or all pools.
+
+        Money comes back months after a loss. So the last months of a pool say more about its next
+        months than its whole life does. The share can be above 1 when an old pool has few new
+        losses.
+        """
+        for back, lost in (
+            *self._own[pool.cik],
+            self.money[pool.lender],
+            self.money[EVERYONE],
+        ):
             if lost > 0 and back > 0:
-                return float(min(back / lost, 0.95))
+                return float(min(back / lost, MOST_BACK))
         return 0.0
 
     def forecasts(self, pool: History, skip: int, months: int) -> dict[str, Forecast]:

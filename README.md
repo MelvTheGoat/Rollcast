@@ -2,7 +2,7 @@
 
 A free tool that forecasts loan defaults, losses and collections cash from a loan file.
 
-**Status: being built.** Only the project setup is done. There is no forecast to try yet. The table below shows what works.
+**Status: being built.** The loan file format and its checks work. There is no forecast to try yet. The table below shows what works.
 
 ## What it will do
 
@@ -26,12 +26,35 @@ It is made to work in any country and any currency.
 | Part | State |
 |---|---|
 | Project setup and checks | Done |
-| Loan file format and sample files | Next |
-| Forecast engine in Python and in the browser | Not started |
+| Loan file format, checks and sample files | Done, in Python |
+| Forecast engine in Python | Next |
+| Forecast engine in the browser | Not started |
 | Lender tool on the website | Not started |
 | Car loan data and public forecasts | Not started |
 | Trained models | Not started |
 | Command line, local API, Docker and MCP server | Not started |
+
+## Check a loan file today
+
+You need [uv](https://docs.astral.sh/uv/). This reads a sample file, matches its columns and lists the problems:
+
+```bash
+git clone https://github.com/MelvTheGoat/Rollcast
+cd Rollcast
+uv run python - <<'END'
+from pathlib import Path
+from rollcast.loans import check_loans
+from rollcast.mapping import guess_mapping
+from rollcast.reader import read_table
+
+table = read_table(Path("web/public/samples/sample-car-loans.csv"))
+checked = check_loans(table, guess_mapping(table).mapping)
+for problem in checked.problems:
+    print(problem.level, problem.check, problem.count, problem.rows[:5])
+END
+```
+
+To use your own file, change the path. [The loan file](docs/loan-file.md) says which columns you need.
 
 ## Results
 
@@ -52,10 +75,14 @@ make
 ## Known limits
 
 - It cannot forecast anything yet.
+- One file must use one currency, and loans must have an end date. See [more limits](docs/loan-file.md#known-limits).
 - The built-in models will learn from US car loans and US small business loans. If your loans are different, the result page will say so.
 
 ## Docs
 
+- [The loan file](docs/loan-file.md): columns, checks and sample files
+- [Settings](docs/settings.md): what you can change
+- [Result format](docs/result-format.md): what comes out
 - [Glossary](docs/glossary.md): finance and model words in plain English
 - [Data](docs/data.md): sources, terms and checks
 - [Other tools](docs/alternatives.md): a fair comparison

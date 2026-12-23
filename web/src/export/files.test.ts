@@ -4,6 +4,7 @@ import type { Result } from "../engine/forecast.ts";
 import { readTable } from "../engine/reader.ts";
 import type { Table } from "../engine/table.ts";
 import { Tool } from "../tool.ts";
+import { csvCell } from "./files.ts";
 import { columnName, writeXlsx } from "./xlsx.ts";
 
 const textAt = ({ columns }: Table, column: number, row: number): string | undefined =>
@@ -61,6 +62,12 @@ test("a loan name that looks like a formula cannot run in a spreadsheet", async 
   const text = await (await tool.download("loans")).text();
   expect(text).toContain("\r\n'=1+1,");
   expect(text).not.toContain("\r\n=1+1");
+});
+
+test("only a real negative number may start with a minus in a CSV file", () => {
+  expect(["-5", "-0.5", "-.5", "A-1"].map(csvCell)).toEqual(["-5", "-0.5", "-.5", "A-1"]);
+  const harmful = ["-2+3+cmd|' /C calc'!A0", "-1-A1", "+1", "@SUM(A1)", "\t=1", "\n=1"];
+  for (const text of harmful) expect(csvCell(text).replace(/^"/, "").startsWith("'"), text).toBe(true);
 });
 
 test("a change of scenario keeps the test on the past, and a change of bands checks the file again", async () => {

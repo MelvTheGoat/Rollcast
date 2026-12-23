@@ -332,11 +332,11 @@ export async function workbook(result: Result, checked: CheckedLoans, prepared: 
 }
 
 /** A cell for a CSV file. A text that a spreadsheet would run as a formula gets a mark in front. */
-function csvCell(cell: Cell): string {
+export function csvCell(cell: Cell): string {
   if (cell === null) return "";
   if (typeof cell === "number") return Number.isFinite(cell) ? String(cell) : "";
   if (typeof cell === "object") return "day" in cell ? cell.day : String(cell.value);
-  const text = /^[=+@\t\r]|^-(?![\d.])/.test(cell) ? `'${cell}` : cell;
+  const text = /^[=+@\t\r\n]|^-(?!\d*\.?\d+$)/.test(cell) ? `'${cell}` : cell;
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 

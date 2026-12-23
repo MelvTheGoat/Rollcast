@@ -2,6 +2,9 @@
 
 import { ReadError } from "./table.ts";
 
+/** A small file can be made to unpack to more than a computer can hold. Stop before that. */
+const MOST_UNPACKED = 2 * 1024 ** 3;
+
 interface Entry {
   method: number;
   size: number;
@@ -50,7 +53,7 @@ export class Zip {
   }
 
   /** Read one file inside the ZIP as pieces of text. */
-  async *pieces(name: string): AsyncGenerator<string> {
+  async *pieces(name: string, most = MOST_UNPACKED): AsyncGenerator<string> {
     const entry = this.entries.get(name);
     if (!entry) return;
     const head = new DataView(await this.source.slice(entry.offset, entry.offset + 30).arrayBuffer());
@@ -62,9 +65,15 @@ export class Zip {
         : packed.stream().pipeThrough(new DecompressionStream("deflate-raw"));
     const decoder = new TextDecoder();
     const reader = stream.getReader();
+    let unpacked = 0;
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
+      unpacked += value.byteLength;
+      if (unpacked > most) {
+        await reader.cancel();
+        throw new ReadError("The Excel file is too large. Save it as CSV.");
+      }
       yield decoder.decode(value, { stream: true });
     }
     yield decoder.decode();

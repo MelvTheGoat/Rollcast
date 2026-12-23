@@ -66,7 +66,11 @@ def clean_pool(filings: list[Filing]) -> Pool:
 def _one_file_a_month(
     filings: list[Filing], notes: dict[str, int | float | list[str]]
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
-    """Take the newest file for each month. A later file for the same month corrects the first."""
+    """Take one file for each month.
+
+    Before a pool is final, a lender can file several versions with other loans. We take the one
+    with the loans that are there a month later. If they are equal, the newest file is right.
+    """
     ordered = sorted((f for f in filings if f.loans.height), key=lambda f: f.order)
     parts, known = [], []
     for place, filing in enumerate(ordered):
@@ -87,14 +91,36 @@ def _one_file_a_month(
         "filed": pl.Date(),
     }
     files = pl.DataFrame(known, schema=schema | {f"has_{name}": pl.Boolean() for name in RARE})
-    newest = files.group_by("month").agg(pl.col("filing").max(), files=pl.len()).sort("month")
+    newest = files.group_by("month").agg("filing", files=pl.len()).sort("month")
     notes["corrected_months"] = int((newest["files"] > 1).sum())
+    newest = newest.with_columns(pl.Series("filing", _best_files(rows, newest), pl.Int32))
     rows = rows.join(newest.select("month", "filing"), on=["month", "filing"], how="semi")
     before = rows.height
     rows = rows.unique(["id", "month"], keep="last", maintain_order=True)
     notes["double_rows"] = before - rows.height
     known_months = newest.join(files, on=["month", "filing"]).drop("filing").sort("month")
     return rows.drop("filing").sort("id", "month"), known_months
+
+
+def _best_files(rows: pl.DataFrame, months: pl.DataFrame) -> list[int]:
+    """The best file for each month, worked out from the last month back to the first."""
+    chosen: list[int] = []
+    later: pl.DataFrame | None = None
+    for month, files in reversed(months.select("month", "filing").rows()):
+        ids = {
+            file: rows.filter((pl.col("filing") == file) & (pl.col("month") == month)).select("id")
+            for file in files
+        }
+        best = max(files)
+        if len(files) > 1 and later is not None:
+            shares = {}
+            for file, mine in ids.items():
+                both = mine.join(later, on="id", how="semi").height
+                shares[file] = both / max(mine.height + later.height - both, 1)
+            best = max(files, key=lambda file: (round(shares[file], 3), file))
+        chosen.append(best)
+        later = ids[best]
+    return chosen[::-1]
 
 
 def _drop_loans_never_in_pool(
@@ -122,13 +148,46 @@ def _fix_values(rows: pl.DataFrame, notes: dict[str, int | float | list[str]]) -
     # Some lenders write money that came back as a negative number.
     flip = float(rows["recovered"].sum()) < 0
     notes["recoveries_were_negative"] = int(flip)
-    zero = pl.lit(0.0)
+    rows = _fill_days_late(rows, notes)
+    if _gap(rows.with_columns(adjustment=pl.lit(0.0))) < _gap(rows) * 0.5:
+        # Some lenders use this field for something that does not change the balance.
+        rows = rows.with_columns(adjustment=pl.lit(None, pl.Float64))
+        notes["adjustment_left_out"] = 1
     return rows.with_columns(
         *(pl.col(name) / 100 for name, is_percent in percent.items() if is_percent),
         pl.when(pl.col("score").is_between(250, 900)).then(pl.col("score")).alias("score"),
-        pl.col("days_late").fill_null(zero).clip(0, 9999),
+        pl.col("days_late").clip(0, 9999),
         pl.col("opening", "balance", "months_left").clip(0),
         (-pl.col("recovered") if flip else pl.col("recovered")).alias("recovered"),
+    )
+
+
+def _gap(rows: pl.DataFrame) -> float:
+    """How much of the change in balance of open loans is not explained."""
+    change = pl.col("opening") - pl.col("balance") - pl.col("principal").fill_null(0)
+    left = change - pl.col("adjustment").fill_null(0) - pl.col("charged_off").fill_null(0)
+    return float(rows.filter(pl.col("balance") > 0).select(left.abs().sum()).item() or 0)
+
+
+def _fill_days_late(rows: pl.DataFrame, notes: dict[str, int | float | list[str]]) -> pl.DataFrame:
+    """Some lenders stop counting days when they take the car back. Those loans are still late."""
+    still_open = pl.col("balance") > 0
+    empty = pl.col("days_late").is_null() & still_open
+    share = float(rows.filter(still_open).select(pl.col("days_late").is_null().mean()).item() or 0)
+    rows = rows.sort("id", "month")
+    if share > 0.5:  # this lender writes days only for late loans
+        return rows.with_columns(pl.col("days_late").fill_null(0))
+    known = pl.col("days_late").is_not_null()
+    last_days = pl.col("days_late").forward_fill().over("id")
+    last_month = pl.when(known).then("month").forward_fill().over("id")
+    apart = (pl.col("month") - last_month).dt.total_days()
+    taken_back = pl.col("repossessed").fill_null(False)
+    worse = pl.when((last_days > 0) | taken_back).then(last_days + apart).otherwise(0)
+    # A car that was taken back before our first file: the loan is very late.
+    first = pl.when(taken_back).then(90).otherwise(0)
+    notes["days_late_worked_out"] = rows.filter(empty).height
+    return rows.with_columns(
+        days_late=pl.when(empty).then(pl.coalesce(worse, first)).otherwise("days_late").fill_null(0)
     )
 
 
@@ -265,8 +324,6 @@ def _totals(rows: pl.DataFrame, known: pl.DataFrame) -> pl.DataFrame:
             (pl.col("left") == DEFAULT).sum().alias("defaults"),
             (pl.col("left") == PAID).sum().alias("paid_off"),
             (pl.col("left") == REMOVED).sum().alias("removed"),
-            (pl.col("left") == GONE).sum().alias("gone"),
-            pl.col("balance").filter(pl.col("left") == GONE).sum().alias("gone_balance"),
             (pl.col("opening").fill_null(0) - pl.col("balance_before"))
             .abs()
             .sum()
@@ -287,6 +344,21 @@ def _totals(rows: pl.DataFrame, known: pl.DataFrame) -> pl.DataFrame:
             ),
         )
         .sort("month")
+    )
+    # Loans that vanish are counted in the month after, when they are not in the file any more.
+    lost = pl.col("days_late") >= GONE_DEFAULT_DAYS
+    vanished = (
+        rows.filter(pl.col("left") == GONE)
+        .group_by(month=pl.col("month").dt.offset_by("1mo"))
+        .agg(
+            (~lost).sum().alias("gone_paid_loans"),
+            pl.col("balance").filter(~lost).sum().round(2).alias("gone_paid"),
+            lost.sum().alias("gone_lost_loans"),
+            pl.col("balance").filter(lost).sum().round(2).alias("gone_lost"),
+        )
+    )
+    totals = totals.join(vanished, on="month", how="left").with_columns(
+        pl.col("gone_paid_loans", "gone_paid", "gone_lost_loans", "gone_lost").fill_null(0)
     )
     # After a missing month, a row holds the losses and payoffs of more than one month.
     before = pl.col("month").shift(1)
@@ -329,13 +401,17 @@ def _moves(months: pl.DataFrame) -> pl.DataFrame:
         & (pl.col("month_before") == pl.col("month").dt.offset_by("-1mo"))
     )
     # A loan that is missing the month after was paid off, unless it was already very late.
+    # Its balance then counts as cash, or as lost.
     gone = rows.filter((pl.col("left") == GONE) & (pl.col("month") < last)).with_columns(
         month=pl.col("month").dt.offset_by("1mo"),
         before=pl.col("status"),
         owed=pl.col("balance"),
         status=pl.when(pl.col("days_late") >= GONE_DEFAULT_DAYS).then(5).otherwise(6).cast(pl.Int8),
-        **{name: pl.lit(None, pl.Int64) for name in ("paid", "principal", "interest", "scheduled")},
-        charged_off=pl.lit(None, pl.Int64),
+        paid=pl.when(pl.col("days_late") < GONE_DEFAULT_DAYS).then("balance"),
+        principal=pl.when(pl.col("days_late") < GONE_DEFAULT_DAYS).then("balance"),
+        charged_off=pl.when(pl.col("days_late") >= GONE_DEFAULT_DAYS).then("balance"),
+        interest=pl.lit(None, pl.Int64),
+        scheduled=pl.lit(None, pl.Int64),
     )
     money = ("owed", "scheduled", "paid", "principal", "interest", "charged_off")
     return (

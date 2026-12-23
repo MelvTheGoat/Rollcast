@@ -85,12 +85,14 @@ def _history(cik: int, totals: pl.DataFrame, moves: pl.DataFrame) -> History:
         return totals[name].cast(pl.Float64).to_numpy().copy()
 
     follows = totals["follows"].to_numpy()
-    charged_off, recovered = column("charged_off"), column("recovered")
+    # Some lenders drop a loan from the file without a word when it is paid off.
+    charged_off = column("charged_off") + column("gone_lost")
+    recovered = column("recovered")
     # A month after a missing one holds more than one month, so it is not a fair result.
     recovered[~totals["has_recovered"].to_numpy()] = np.nan
     results = {
-        "cash": column("paid"),
-        "defaults": column("defaults"),
+        "cash": column("paid") + column("gone_paid"),
+        "defaults": column("defaults") + column("gone_lost_loans"),
         "net_losses": charged_off - recovered,
     }
     for values in (*results.values(), charged_off, recovered):

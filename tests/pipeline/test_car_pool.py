@@ -118,6 +118,92 @@ def test_the_lenders_loan_ids_are_not_kept(pool: Pool) -> None:
     assert pool.facts["loan"].to_list() == [0, 1, 2, 3, 4, 5]
 
 
+def test_the_draft_with_the_loans_of_the_next_month_is_used() -> None:
+    jan, feb, *_ = MONTHS
+    drafts = [
+        ["A", "B", "C", "D"],  # too many loans
+        ["A", "B"],  # the real pool
+        ["A", "C", "D"],  # another draft, filed last
+    ]
+    files = [
+        filing(k, loans(jan, *(open_loan(name, 1000, 100) for name in names)))
+        for k, names in enumerate(drafts)
+    ]
+    files.append(filing(9, loans(feb, open_loan("A", 900, 100), open_loan("B", 900, 100))))
+    pool = clean_pool(files)
+    assert pool.facts.height == 2
+    assert pool.totals["open_loans"].to_list() == [2, 2]
+    assert pool.totals["accession"][0].endswith("01")
+
+
+def test_a_loan_stays_late_when_the_lender_stops_counting_days() -> None:
+    jan, feb, mar, _ = MONTHS
+    taken = {"days_late": None, "repossessed": True}
+    rest = [{"id": f"R{k}"} for k in range(4)]
+    pool = clean_pool(
+        [
+            filing(1, loans(jan, open_loan("A", 100, 0, days_late=46.0), open_loan("B", 100, 0))),
+            filing(
+                2,
+                loans(
+                    feb,
+                    open_loan("A", 100, 0, **taken),
+                    open_loan("B", 100, 0, days_late=None),
+                    *(open_loan(row["id"], 100, 0) for row in rest),
+                ),
+            ),
+            filing(3, loans(mar, open_loan("A", 100, 0, **taken), open_loan("B", 100, 0))),
+        ]
+    )
+    days = pool.months.sort("loan", "month").group_by("loan", maintain_order=True).agg("days_late")
+    assert days["days_late"].to_list()[:2] == [[46, 77, 105], [0, 0, 0]]
+    assert pool.notes["days_late_worked_out"] == 3
+
+
+def test_an_adjustment_that_does_not_change_the_balance_is_left_out() -> None:
+    jan, feb, *_ = MONTHS
+    pool = clean_pool(
+        [
+            filing(1, loans(jan, open_loan("A", 1000, 100, adjustment=300.0))),
+            filing(2, loans(feb, open_loan("A", 900, 100, adjustment=300.0))),
+        ]
+    )
+    assert pool.notes["adjustment_left_out"] == 1
+    assert pool.totals["gap"].to_list() == [0, 0]
+
+
+def test_a_loan_that_vanishes_counts_as_paid_unless_it_was_very_late() -> None:
+    jan, feb, mar, _ = MONTHS
+    pool = clean_pool(
+        [
+            filing(
+                1,
+                loans(
+                    jan,
+                    open_loan("A", 1000, 100),
+                    open_loan("B", 700, 0),
+                    open_loan("C", 500, 0, days_late=100.0),
+                ),
+            ),
+            filing(
+                2,
+                loans(
+                    feb,
+                    open_loan("A", 900, 100),
+                    open_loan("B", 700, 0),
+                    open_loan("C", 500, 0, days_late=130.0),
+                ),
+            ),
+            filing(3, loans(mar, open_loan("A", 800, 100))),
+        ]
+    )
+    march = pool.totals.row(2, named=True)
+    assert (march["gone_paid_loans"], march["gone_paid"]) == (1, 700)
+    assert (march["gone_lost_loans"], march["gone_lost"]) == (1, 500)
+    moves = pool.moves.filter(pl.col("month") == mar).select("status", "paid", "charged_off")
+    assert moves.rows() == [(0, 110_00, 0), (6, 700_00, 0), (5, 0, 500_00)]
+
+
 def test_the_facts_hold_the_day_the_loan_should_end() -> None:
     jan, feb, *_ = MONTHS
     due = dt.date(2027, 5, 1)

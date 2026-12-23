@@ -4,8 +4,8 @@ It works in two steps, and both use only results that were known at the time:
 
 1. Look at what the results were for each 1 forecast. The middle one corrects the forecast, and the
    values that held 80% of the results give the range.
-2. Look back at the ranges of earlier years. If they held less than 80% of the results, make the
-   new ranges wider by the factor that would have been right.
+2. Look back at the ranges of the last three years. If they held less than 80% of the results, make
+   the new ranges wider by the factor that would have been right.
 
 The model gets the range but not the correction. It already corrects itself with the last months of
 each pool. The results page also shows the errors the other way around.
@@ -19,6 +19,7 @@ import polars as pl
 RANGE = 0.8  # the real value should be inside the range 80% of the time
 ALL_SIZES = -1  # used when a size has no results yet
 SIZES = (30.0, 300.0)  # expected defaults that split small, middle and large
+JUDGED = 36  # months of past ranges that are judged. Older ones say little about today
 ENOUGH = 100  # results before past ranges can be judged
 WIDEST = 5.0
 KEYS = ("method", "target", "horizon")
@@ -124,6 +125,10 @@ def widened(rows: pl.DataFrame, factors: pl.DataFrame) -> pl.DataFrame:
     )
 
 
+def _to_judge(rows: pl.DataFrame, month: int) -> pl.DataFrame:
+    return known_before(rows, month).filter(pl.col("made") >= month - JUDGED)
+
+
 def _first_step(rows: pl.DataFrame) -> pl.DataFrame:
     """Step 1 for each year, as it would have been done when that year began."""
     rows = rows.with_columns(year=pl.col("made") // 12)
@@ -137,7 +142,7 @@ def with_past_errors(rows: pl.DataFrame) -> pl.DataFrame:
     """Do both steps for each year of the test, as they would have been done then."""
     first = _first_step(rows)
     return pl.concat(
-        widened(first.filter(pl.col("year") == year), range_factors(known_before(first, year * 12)))
+        widened(first.filter(pl.col("year") == year), range_factors(_to_judge(first, year * 12)))
         for year in first["year"].unique().sort().to_list()
     )
 
@@ -151,7 +156,9 @@ class PastErrors:
 
     @classmethod
     def learn(cls, rows: pl.DataFrame) -> "PastErrors":
-        factors = range_factors(_first_step(rows)).select(*KEYS, "factor")
+        # Every result here is known, so the ranges are judged up to the newest one.
+        recent = pl.col("made") > pl.col("made").max() - JUDGED
+        factors = range_factors(_first_step(rows).filter(recent)).select(*KEYS, "factor")
         return cls(
             {tuple(r[k] for k in (*KEYS, "group")): r for r in past_ratios(rows).to_dicts()},
             {tuple(row[:3]): row[3] for row in factors.iter_rows()},

@@ -35,6 +35,7 @@ jobs:
           model=$(gh release list --limit 200 --json tagName --jq '.[].tagName' |
             uv run --no-dev --group pipeline python -m pipeline.promote next)
           echo "model=$model" >> "$GITHUB_OUTPUT"
+          [ -n "$model" ] || echo "::notice::No model has passed its checks yet, so there is nothing to do."
           # One forecast for each month. Later runs in the month only add results.
           ls track-record/forecasts/"$(date -u +%Y-%m)"-*.json > /dev/null 2>&1 && new=false || new=true
           echo "forecast=$new" >> "$GITHUB_OUTPUT"
@@ -42,7 +43,7 @@ jobs:
   live:
     name: Forecast the running pools
     needs: plan
-    if: needs.plan.outputs.forecast == 'true'
+    if: needs.plan.outputs.model != '' && needs.plan.outputs.forecast == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
@@ -68,7 +69,7 @@ jobs:
   publish:
     name: Save, score and check
     needs: [plan, live]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.live.result == 'success' || needs.live.result == 'skipped') }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.model != '' && (needs.live.result == 'success' || needs.live.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:

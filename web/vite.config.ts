@@ -6,6 +6,8 @@ export default defineConfig({
   // Works at the top of a site and inside a folder.
   base: "./",
   plugins: [react(), site()],
+  // The page also reads the shared rules, the models and the glossary.
+  server: { fs: { allow: [".", "../docs", "../src/rollcast"] } },
   worker: { format: "es" },
   test: { environment: "jsdom", include: ["src/**/*.test.{ts,tsx}"] },
 });

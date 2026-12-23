@@ -7,10 +7,10 @@ import loanCases from "../../../tests/cases/loans.json" with { type: "json" };
 import resultCase from "../../../tests/cases/result.json" with { type: "json" };
 import valueCases from "../../../tests/cases/values.json" with { type: "json" };
 import { unemploymentPath } from "./economy.ts";
-import { makeBacktest, percent, stepDates } from "./forecast.ts";
+import { makeBacktest, stepDates } from "./forecast.ts";
 import { checkLoans, type CheckedLoans } from "./loans.ts";
 import { guessMapping } from "./mapping.ts";
-import { keepOrder, learnMoves, plannedPayments } from "./moves.ts";
+import { keepOrder, learnMoves, plannedPayments, sameForAll } from "./moves.ts";
 import { project, type Book } from "./project.ts";
 import { expectedLoss, oldDefaultLosses } from "./provision.ts";
 import { randomNumbers } from "./ranges.ts";
@@ -18,7 +18,7 @@ import { readTable } from "./reader.ts";
 import { recoveries } from "./recovery.ts";
 import { defaultSettings, mergeSettings, type TimeStep } from "./settings.ts";
 import { checkById, checks, schemaProblems, statuses } from "./spec.ts";
-import { cleanText, isoDate, readDate, readDaysLate, readNumber } from "./values.ts";
+import { percent, cleanText, isoDate, readDate, readDaysLate, readNumber } from "./values.ts";
 
 async function check(text: string, reportDate: string | null = null): Promise<CheckedLoans> {
   const table = await readTable(new Blob([text]), "case.csv");
@@ -125,7 +125,7 @@ describe("loan files", () => {
 describe("engine", () => {
   test.each(engineCases.projection)("$name", (item) => {
     const tables = new Array<number[][]>(item.steps).fill(item.chance);
-    const totals = project(bookOf(item.loans), tables, item.payments);
+    const totals = project(bookOf(item.loans), sameForAll(tables), item.payments);
     close(totals.principal, item.expected.principal);
     close(totals.interest, item.expected.interest);
     close(totals.defaults, item.expected.defaults);
@@ -138,9 +138,10 @@ describe("engine", () => {
   test.each(engineCases.expected_loss)("$name", (item) => {
     const settings = mergeSettings({ provision: { discount: item.discount as "none" | "loan_rate" } });
     const tables = new Array<number[][]>(item.steps).fill(item.chance);
-    const loss = expectedLoss(bookOf([item.loan]), tables, item.payments, item.curve, settings);
-    close([...loss.lifetime], item.lifetime);
-    close([...loss.early], item.early);
+    for (const [stage, expected] of [[1, item.early], [2, item.lifetime]] as const) {
+      const loss = expectedLoss(bookOf([item.loan]), sameForAll(tables), item.payments, item.curve, settings, [stage]);
+      close([...loss], expected);
+    }
   });
   test.each(engineCases.old_default_loss)("$name", (item) => {
     close(oldDefaultLosses(item.old, item.curve, item.discount), item.expected);

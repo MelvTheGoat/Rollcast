@@ -1,18 +1,14 @@
 // Work out how much money to set aside for losses, under IFRS 9 or CECL.
 
-import { DEFAULT, OPEN, type Matrix } from "./moves.ts";
-import { Walker, allStepMoves, type Book } from "./project.ts";
+import { DEFAULT, OPEN, type Matrix, type Moving } from "./moves.ts";
+import { Walker, flatPayments, type Book } from "./project.ts";
 import type { OldDefault } from "./recovery.ts";
 import { STEPS_IN_YEAR, type Settings } from "./settings.ts";
 import { engine } from "./spec.ts";
 
 const SWEEP = 6;
-
-/** Expected loss of each open loan. "early" counts only loans that fail soon. */
-export interface LoanLoss {
-  lifetime: Float64Array;
-  early: Float64Array;
-}
+/** A loan has ended when less than this share of it is left. */
+const SMALL = 1e-7;
 
 /** The IFRS 9 stage of an open loan, from its days late. */
 export function stageOf(daysLate: number, settings: Settings): number {
@@ -35,24 +31,25 @@ export function lifetimeSteps(book: Book, settings: Settings): number {
 }
 
 /**
- * The loss of each open loan: over its life, and from failing in the next 12 months.
+ * The expected loss of each open loan. A loan in stage 1 counts the loss from failing in the next
+ * 12 months. All others count the loss over their whole life.
  *
  * A loan fails when it reaches the stage 3 line. The loss is counted in full even if the default
  * itself comes later than 12 months from now.
  */
 export function expectedLoss(
   book: Book,
-  tables: Matrix[],
+  moving: Moving,
   payments: Matrix,
   curve: number[],
   settings: Settings,
-): LoanLoss {
+  stage: number[],
+): Float64Array {
   const discount = settings.provision.discount === "loan_rate";
   const aYear = Math.round(STEPS_IN_YEAR[settings.time_step]);
   const line = failedFrom(settings);
-  const steps = allStepMoves(tables, payments);
-  const lifetime = new Float64Array(book.count);
-  const early = new Float64Array(book.count);
+  const paid = flatPayments(payments);
+  const loss = new Float64Array(book.count);
   const [healthy, failing] = [new Walker(), new Walker()];
   const lostShares = new Map<number, number>();
   for (let i = 0; i < book.count; i++) {
@@ -60,18 +57,17 @@ export function expectedLoss(
     const balance = book.balance[i] ?? 0;
     healthy.start(book.status[i] ?? 0, balance);
     failing.start(-1, 0);
-    let [soon, later] = [0, 0];
+    const isShort = stage[i] === 1;
+    let total = 0;
     let today = 1;
-    for (let t = 1; t <= steps.length; t++) {
-      const moves = steps[t - 1];
-      if (!moves) break;
+    for (let t = 1; t <= moving.steps; t++) {
+      const moves = moving.at(t - 1, i);
       if (discount) today /= 1 + rate;
-      failing.step(moves, rate, payment, left === t);
-      healthy.step(moves, rate, payment, left === t);
-      soon += failing.defaults * today;
-      if (t > aYear) later += healthy.defaults * today;
-      else {
-        soon += healthy.defaults * today;
+      failing.step(moves, paid, rate, payment, left === t);
+      if (t > aYear && isShort) healthy.start(-1, 0);
+      else healthy.step(moves, paid, rate, payment, left === t);
+      total += (failing.defaults + healthy.defaults) * today;
+      if (t <= aYear) {
         for (let k = line; k < OPEN; k++) {
           failing.chance[k] = (failing.chance[k] ?? 0) + (healthy.chance[k] ?? 0);
           failing.balance[k] = (failing.balance[k] ?? 0) + (healthy.balance[k] ?? 0);
@@ -79,14 +75,13 @@ export function expectedLoss(
           healthy.balance[k] = 0;
         }
       }
-      if (t % SWEEP === 0 && healthy.owed + failing.owed <= 1e-9 * balance) break;
+      if (t % SWEEP === 0 && healthy.owed + failing.owed <= SMALL * balance) break;
     }
     let lost = lostShares.get(rate);
     if (lost === undefined) lostShares.set(rate, (lost = lostShare(curve, discount ? rate : 0)));
-    early[i] = soon * lost;
-    lifetime[i] = (soon + later) * lost;
+    loss[i] = total * lost;
   }
-  return { lifetime, early };
+  return loss;
 }
 
 /** The share of a defaulted balance that never comes back. */

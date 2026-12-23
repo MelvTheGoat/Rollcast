@@ -17,6 +17,8 @@ export interface Moves {
   /** 5 by 6: payments that arrive with each move, as a share of the scheduled payment. */
   payments: Matrix;
   seen: Matrix;
+  /** Moves counted in the file from each open status. */
+  counted: number[];
   ownWeight: number;
   weights: number[];
   byStep: Matrix[];
@@ -40,8 +42,45 @@ export const matrix = (rows: number, columns: number, work: (i: number, j: numbe
 
 const at = (list: ArrayLike<number> | undefined, i: number): number => list?.[i] ?? Number.NaN;
 
+/** The moves of one step as a flat list. */
+export interface StepMoves {
+  size: number;
+  from: Int32Array;
+  to: Int32Array;
+  chance: Float64Array;
+}
+
+/** The moves of each loan at each step of a forecast. The first step has the number 0. */
+export interface Moving {
+  steps: number;
+  /** The list is only good until the next call. */
+  at: (step: number, loan: number) => StepMoves;
+}
+
+/** One table of moves as a flat list, without the moves that never happen. */
+function stepMoves(chance: Matrix): StepMoves {
+  const list = chance.flatMap((row, i) => row.flatMap((value, j) => (value ? [[i, j, value] as const] : [])));
+  return {
+    size: list.length,
+    from: Int32Array.from(list, (move) => move[0]),
+    to: Int32Array.from(list, (move) => move[1]),
+    chance: Float64Array.from(list, (move) => move[2]),
+  };
+}
+
+/** Every loan follows the same table in each step. A table that is used twice is made once. */
+export function sameForAll(tables: Matrix[]): Moving {
+  const made = new Map<Matrix, StepMoves>();
+  const steps = tables.map((table) => {
+    let moves = made.get(table);
+    if (!moves) made.set(table, (moves = stepMoves(table)));
+    return moves;
+  });
+  return { steps: steps.length, at: (step) => steps[step] as StepMoves };
+}
+
 /** Count the moves in the history and mix them with a starting table. */
-export function learnMoves(loans: Loans, settings: Settings): Moves {
+export function learnMoves(loans: Loans, settings: Settings, builtInPayments: Matrix | null = null): Moves {
   const aYear = STEPS_IN_YEAR[settings.time_step];
   const { balance, interest_rate: rate, scheduled_payment: payment, steps_left: left } = loans.numbers;
   const seen = zeros(7, 7);
@@ -72,8 +111,9 @@ export function learnMoves(loans: Loans, settings: Settings): Moves {
   const chance = matrix(OPEN, 7, (i, j) => (cell(counts, i, j) + startWeight * cell(start, i, j)) / (weights[i] ?? 1));
   return {
     chance: keepOrder(chance, weights),
-    payments: learnPayments(loans, rows, settings, aYear),
+    payments: learnPayments(loans, rows, builtInPayments ?? plannedPayments(settings), aYear),
     seen,
+    counted: totals,
     ownWeight: sum(totals) / sum(weights),
     weights,
     byStep: [...byPeriod].sort(([a], [b]) => a - b).map(([, table]) => table),
@@ -144,7 +184,7 @@ export function plannedPayments(settings: Settings): Matrix {
 function learnPayments(
   loans: Loans,
   rows: { i: number; from: number; to: number; ends: boolean }[],
-  settings: Settings,
+  usual: Matrix,
   aYear: number,
 ): Matrix {
   const { balance, interest_rate: rate, scheduled_payment: payment, amount_paid: amount } = loans.numbers;
@@ -164,7 +204,7 @@ function learnPayments(
     add(count, from, to, 1);
   }
   const weight = engine.payment_weight;
-  return plannedPayments(settings).map((row, i) =>
+  return usual.map((row, i) =>
     row.map((planned, j) => {
       const seen = cell(count, i, j);
       if (!seen) return planned;

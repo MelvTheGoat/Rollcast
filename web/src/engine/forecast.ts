@@ -1,18 +1,22 @@
 // Make a full forecast from checked loans: cash, losses, provision and late loans.
 
 import web from "../../package.json" with { type: "json" };
-import { scenarioMoves } from "./economy.ts";
+import { chooseModel, fitModel, isSameKind, type BuiltIn, type Facts, type LoanMoves } from "./builtIn.ts";
+import { scenarioMoves, scenarioPushes } from "./economy.ts";
 import type { CheckedLoans, Loans, Problem } from "./loans.ts";
-import { DEFAULT, OPEN, cell, learnMoves, sum, type Matrix, type Moves } from "./moves.ts";
+import { DEFAULT, OPEN, cell, learnMoves, sum, type Matrix, type Moves, type Moving } from "./moves.ts";
 import { project, type Book, type Totals } from "./project.ts";
 import { expectedLoss, lifetimeSteps, oldDefaultLosses, stageOf } from "./provision.ts";
 import { MEASURES, pastRange, type Range } from "./ranges.ts";
+import { causeFinder } from "./reasons.ts";
 import { learnRecovery, oldDefaults, recoveries, type OldDefault, type Recovery } from "./recovery.ts";
 import { STEPS_IN_YEAR, statusLabels, type Change, type Settings, type Scenario, type TimeStep } from "./settings.ts";
 import { engine, statuses } from "./spec.ts";
-import { dayParts, isoDate, lastDay, readDate } from "./values.ts";
+import { dayParts, isoDate, lastDay, percent, readDate, whole } from "./values.ts";
 
 const HIDDEN = 3;
+/** Reasons shown for each late loan. */
+const REASONS = 3;
 
 export interface Amount {
   value: number;
@@ -71,7 +75,7 @@ export interface Result {
   warnings: string[];
   problems: Problem[];
   settings: Settings;
-  moves: { statuses: string[]; chance: Matrix; seen: Matrix; own_weight: number };
+  moves: { statuses: string[]; chance: Matrix; seen: Matrix; own_weight: number; built_in: string | null };
   scenarios: { id: string; steps: ForecastStep[] }[];
   provision: Provision;
   backtest: { hidden_steps: number; rows: BacktestRow[] } | null;
@@ -91,6 +95,8 @@ export interface Learned {
   moves: Moves;
   recovery: Recovery;
   old: OldDefault[];
+  /** The built-in model, fitted to these loans. */
+  fitted: { model: BuiltIn; byLoan: LoanMoves; facts: Facts[]; isSame: boolean } | null;
 }
 
 const at = (list: ArrayLike<number> | undefined, i: number): number => list?.[i] ?? Number.NaN;
@@ -114,12 +120,25 @@ export function learn(loans: Loans, settings: Settings): Learned {
     stepsLeft: take(left),
     status: take(loans.status),
   };
+  const old = oldDefaults(loans, aYear);
+  const model = open.length ? chooseModel(settings, loans, open) : null;
+  if (!model) {
+    const [moves, recovery] = [learnMoves(loans, settings), learnRecovery(loans, settings)];
+    return { open, book, moves, recovery, old, fitted: null };
+  }
+  // Fit the built-in model to the moves in the file.
+  const own = learnMoves(loans, settings, model.payments);
+  const { byLoan, facts } = fitModel(model, loans, open, Math.max(settings.steps, lifetimeSteps(book, settings)));
+  const weights = own.counted.map((count) => count + engine.built_in_weight);
+  const ownWeight = sum(own.counted) / sum(weights);
+  const isSame = isSameKind(model, loans, open);
   return {
     open,
     book,
-    moves: learnMoves(loans, settings),
-    recovery: learnRecovery(loans, settings),
-    old: oldDefaults(loans, aYear),
+    moves: { ...own, chance: byLoan.average(book.status), weights, ownWeight },
+    recovery: learnRecovery(loans, settings, isSame ? model.recovery : []),
+    old,
+    fitted: { model, byLoan, facts, isSame },
   };
 }
 
@@ -147,7 +166,7 @@ function usable(checked: CheckedLoans): { loans: Loans; settings: Settings; repo
   if (!loans || reportDate === null) {
     throw new ForecastError("The loan file has a problem that must be fixed first.");
   }
-  if (checked.snapshots < 3 && settings.typed_moves === null) {
+  if (checked.snapshots < 3 && settings.typed_moves === null && !chooseModel(settings, loans, [])) {
     throw new ForecastError(
       "The file has fewer than three snapshots, so there is nothing to learn from. " +
         "Add more history, or type in your own chances to move.",
@@ -185,6 +204,7 @@ export function makeForecast(checked: CheckedLoans, prepared = prepare(checked))
       chance: [...moves.chance, [0, 0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 0, 0, 1]],
       seen: moves.seen,
       own_weight: moves.ownWeight,
+      built_in: learned.fitted?.model.id ?? null,
     },
     scenarios: settings.scenarios.map((scenario) => ({
       id: scenario.id,
@@ -205,11 +225,17 @@ export function stepDates(start: string, steps: number, timeStep: TimeStep): str
   );
 }
 
+/** The moves at each step of a scenario, for each loan if there is a built-in model. */
+function movingUnder({ moves, fitted }: Learned, scenario: Change, settings: Settings, steps: number): Moving {
+  if (!fitted) return scenarioMoves(moves.chance, moves.weights, scenario, settings, steps);
+  const pushes = scenarioPushes(moves.chance, scenario, settings, steps);
+  return fitted.byLoan.inEconomy(pushes, scenario.early_payoff_change);
+}
+
 /** Project the book under one scenario. Return the totals and the recoveries. */
 export function runScenario(learned: Learned, scenario: Change, settings: Settings, steps: number): [Totals, number[]] {
   const { book, moves, recovery, old } = learned;
-  const tables = scenarioMoves(moves.chance, moves.weights, scenario, settings, steps);
-  const totals = project(book, tables, moves.payments);
+  const totals = project(book, movingUnder(learned, scenario, settings, steps), moves.payments);
   return [totals, recoveries(scenarioCurve(recovery.curve, scenario), totals.defaults, old)];
 }
 
@@ -281,13 +307,12 @@ export function makeProvision(learned: Learned, loans: Loans, settings: Settings
   const oldByScenario: number[][] = [];
   let oldTotal = 0;
   for (const scenario of settings.scenarios) {
-    const tables = scenarioMoves(moves.chance, moves.weights, scenario, settings, steps);
+    const moving = movingUnder(learned, scenario, settings, steps);
     const curve = scenarioCurve(recovery.curve, scenario);
-    const each = expectedLoss(book, tables, moves.payments, curve, settings);
+    const mine = expectedLoss(book, moving, moves.payments, curve, settings, stage);
     const oldLosses = oldDefaultLosses(old, curve, discount);
     const oldLoss = sum(oldLosses);
     oldByScenario.push(oldLosses);
-    const mine = Float64Array.from(stage, (number, i) => at(number === 1 ? each.early : each.lifetime, i));
     mine.forEach((value, i) => {
       loss[i] = at(loss, i) + scenario.weight * value;
     });
@@ -325,30 +350,27 @@ export function failureChance(chance: Matrix, steps: number): number[] {
   return value;
 }
 
-/** Write a share as a percent. Halves go up, the same as in Python. */
-export function percent(share: number, places = 0): string {
-  const scale = 10 ** places;
-  return `${(Math.floor(share * 100 * scale + 0.5) / scale).toFixed(places)}%`;
-}
-
 /** Late loans, with most money at risk in the next step first. */
 function lateLoans(learned: Learned, loans: Loans, settings: Settings): LateLoan[] {
-  const { moves, book, recovery, open } = learned;
+  const { moves, book, recovery, open, fitted } = learned;
   const labels = statusLabels(settings);
   const fails = failureChance(moves.chance, lifetimeSteps(book, settings));
   // If everything comes back, a tiny rounding error must not decide the order.
   const share = 1 - sum(recovery.curve);
   const lost = share > 1e-12 ? share : 0;
-  const late = open.filter((i) => at(loans.status, i) > 0);
+  const late = open.flatMap((i, loan) => (at(loans.status, i) > 0 ? [{ i, loan }] : []));
+  const calm = fitted?.byLoan.inEconomy([0], 0);
+  const findCauses = fitted && causeFinder(fitted.model, fitted.byLoan, fitted.facts);
   const { balance, days_late: daysLate } = loans.numbers;
-  const owedLate = sum(late.map((i) => at(balance, i)));
-  const result = late.map((i) => {
+  const owedLate = sum(late.map(({ i }) => at(balance, i)));
+  const result = late.map(({ i, loan }) => {
     const place = at(loans.status, i);
     const [owed, days] = [at(balance, i), at(daysLate, i)];
+    const mine = calm?.at(0, loan).chance;
     let [falls, risk] = [0, 0];
     for (let j = place + 1; j <= DEFAULT; j++) {
       falls += cell(moves.chance, place, j);
-      risk += cell(moves.chance, place, j) * (fails[j] ?? 0);
+      risk += (mine?.[place * 7 + j] ?? cell(moves.chance, place, j)) * (fails[j] ?? 0);
     }
     return {
       loan_id: loans.ids[at(loans.loan, i)] ?? "",
@@ -356,11 +378,12 @@ function lateLoans(learned: Learned, loans: Loans, settings: Settings): LateLoan
       balance: owed,
       at_risk: owed * lost * risk,
       reasons: [
-        `It is ${Math.floor(days + 0.5)} days late.`,
+        `It is ${whole(days)} days late.`,
+        ...(findCauses?.(loan) ?? []),
         `Of loans ${labels[statuses[place]?.id ?? ""] ?? ""}, about ${percent(falls)} ` +
           `get worse in the next ${settings.time_step}.`,
         `It holds ${percent(owed / owedLate, 1)} of all the money owed by late loans.`,
-      ],
+      ].slice(0, REASONS),
     };
   });
   return result.sort((a, b) => b.at_risk - a.at_risk || (a.loan_id < b.loan_id ? -1 : 1));
@@ -368,7 +391,7 @@ function lateLoans(learned: Learned, loans: Loans, settings: Settings): LateLoan
 
 function warningsFor(
   checked: CheckedLoans,
-  { moves, recovery }: Learned,
+  { moves, recovery, fitted }: Learned,
   likely: Range | null,
   backtestNote: string | null,
 ): string[] {
@@ -376,18 +399,24 @@ function warningsFor(
   const labels = statusLabels(settings);
   const warnings: string[] = [];
   if (checked.snapshots < 3) {
-    warnings.push("This result uses only the chances you typed in. It has not been tested on your loans.");
+    const source = fitted ? `the built-in model, ${fitted.model.name}` : "the chances you typed in";
+    warnings.push(`This result uses only ${source}. It has not been tested on your loans.`);
   } else {
-    const start = settings.typed_moves ? engine.typed_weight : engine.starter_weight;
-    const few = moves.weights.flatMap((weight, i) =>
-      weight - start < engine.few_moves ? [labels[statuses[i]?.id ?? ""] ?? ""] : [],
+    const few = moves.counted.flatMap((count, i) =>
+      count < engine.few_moves ? [labels[statuses[i]?.id ?? ""] ?? ""] : [],
     );
     if (few.length) {
       warnings.push(
         `Fewer than ${engine.few_moves} moves were seen for these groups, so their ` +
-          `chances are weak: ${few.join(", ")}.`,
+          `chances ${fitted ? "come mostly from the built-in model" : "are weak"}: ${few.join(", ")}.`,
       );
     }
+  }
+  if (fitted && !fitted.isSame) {
+    warnings.push(
+      `The built-in model learned from ${fitted.model.learnedFrom}. If your loans are of another ` +
+        "kind, trust your own history more than the model.",
+    );
   }
   const isTyped = settings.recovery.share !== null;
   if (!isTyped && !recovery.learned) {

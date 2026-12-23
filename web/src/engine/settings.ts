@@ -22,6 +22,7 @@ export interface Settings {
   report_date: string | null;
   range: number;
   typed_moves: number[][] | null;
+  built_in_model: "auto" | "car_loans" | "small_business" | "none";
   unemployment_effect: number;
   recovery: { share: number | null; steps: number | null };
   provision: {

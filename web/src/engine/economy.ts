@@ -1,6 +1,6 @@
 // Change a table of moves to fit a better or worse economy.
 
-import { DEFAULT, OPEN, PAID_OFF, cell, keepOrder, matrix, sum, type Matrix } from "./moves.ts";
+import { DEFAULT, OPEN, PAID_OFF, cell, keepOrder, matrix, sameForAll, sum, type Matrix, type Moving } from "./moves.ts";
 import { STEPS_IN_YEAR, type Change, type Settings, type TimeStep } from "./settings.ts";
 import { engine } from "./spec.ts";
 
@@ -72,13 +72,20 @@ export function scenarioMoves(
   scenario: Change,
   settings: Settings,
   steps: number,
-): Matrix[] {
+): Moving {
   const start = changeEarlyPayoff(chance, scenario.early_payoff_change);
-  const push = pushForOnePoint(chance, settings.unemployment_effect, settings.time_step);
   const made = new Map<number, Matrix>();
-  return unemploymentPath(scenario.unemployment_change, steps, settings.time_step).map((points) => {
-    let table = made.get(points);
-    if (!table) made.set(points, (table = keepOrder(getWorse(start, push * points), weights)));
-    return table;
-  });
+  return sameForAll(
+    scenarioPushes(chance, scenario, settings, steps).map((push) => {
+      let table = made.get(push);
+      if (!table) made.set(push, (table = keepOrder(getWorse(start, push), weights)));
+      return table;
+    }),
+  );
+}
+
+/** What the economy adds to the log of the odds of getting worse, at each step. */
+export function scenarioPushes(chance: Matrix, scenario: Change, settings: Settings, steps: number): number[] {
+  const push = pushForOnePoint(chance, settings.unemployment_effect, settings.time_step);
+  return unemploymentPath(scenario.unemployment_change, steps, settings.time_step).map((points) => push * points);
 }

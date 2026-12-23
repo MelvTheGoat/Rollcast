@@ -100,3 +100,12 @@ export function readDaysLate(text: string, decimalMark = "."): number | null {
   if (above) return Number(above[1]) + 1;
   return low.startsWith("<") ? 1 : null;
 }
+
+/** Write a share as a percent. Halves go up, the same as in Python. */
+export function percent(share: number, places = 0): string {
+  const scale = 10 ** places;
+  return `${(Math.floor(share * 100 * scale + 0.5) / scale).toFixed(places)}%`;
+}
+
+/** Write a number without decimals. Halves go up, the same as in Python. */
+export const whole = (value: number): string => String(Math.floor(value + 0.5));

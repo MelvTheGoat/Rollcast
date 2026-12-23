@@ -1,6 +1,7 @@
 // The files a user can take away: an Excel workbook, CSV files and the settings.
 
-import { makeProvision, percent, type Prepared, type Result } from "../engine/forecast.ts";
+import { makeProvision, type Prepared, type Result } from "../engine/forecast.ts";
+import { percent } from "../engine/values.ts";
 import type { CheckedLoans, Loans } from "../engine/loans.ts";
 import { statusLabels } from "../engine/settings.ts";
 import { checkById, statuses } from "../engine/spec.ts";

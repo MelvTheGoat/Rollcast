@@ -49,8 +49,11 @@ export function defaultEvents(loans: Loans): Map<number, DefaultEvent> {
   return events;
 }
 
-/** Use the typed share if there is one. If not, learn the curve from the file. */
-export function learnRecovery(loans: Loans, settings: Settings): Recovery {
+/**
+ * Use the typed share if there is one. If not, learn the curve from the file. With a usual curve,
+ * the two are mixed: 30 defaults in the file weigh as much as the curve.
+ */
+export function learnRecovery(loans: Loans, settings: Settings, usual: number[] = []): Recovery {
   const inMonth = STEPS_IN_YEAR[settings.time_step] / 12;
   const { share: typedShare, steps: typedSteps } = settings.recovery;
   const { amount_paid: amount, recovered_amount: recovered } = loans.numbers;
@@ -68,16 +71,19 @@ export function learnRecovery(loans: Loans, settings: Settings): Recovery {
     const later = age > 0 ? orZero(at(amount, i)) : 0;
     byAge.set(age, (byAge.get(age) ?? 0) + Math.max(0, orZero(at(recovered, i))) + later);
   }
-  let curve = [0];
+  const weight = usual.length ? engine.few_defaults : 0;
+  let curve = usual.length ? usual : [0];
   if (events.size && known) {
     const shares: number[] = [];
     for (let age = 0; age <= Math.round(engine.recovery_months * inMonth); age++) {
       const watched = [...events.values()].filter((event) => event.period <= last - age);
       const lost = sum(watched.map((event) => event.lost));
       if (watched.length < Math.min(5, events.size) || lost <= 0) break;
-      shares.push((byAge.get(age) ?? 0) / lost);
+      const found = (byAge.get(age) ?? 0) / lost;
+      shares.push((found * watched.length + (usual[age] ?? 0) * weight) / (watched.length + weight));
     }
-    if (shares.length) curve = shares;
+    curve = [...shares, ...usual.slice(shares.length)];
+    if (!curve.length) curve = [0];
     const total = Math.max(1, sum(curve));
     curve = curve.map((share) => share / total);
   }

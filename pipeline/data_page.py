@@ -122,8 +122,8 @@ def make_page(pools: dict[str, Any], totals: pl.DataFrame, checks: dict[str, Any
         "## Checks",
         "Three checks look inside the files. The balance at the start of a month must be the "
         "balance at the end of the month before. Payments and charge-offs must explain how the "
-        "balance changed. And no more than 10% of the loans may be missing from one file to the next. "
-        "A month passes if the gap is at most 1% of the balance, and 9 of 10 months must "
+        "balance changed. And no more than 10% of the loans may be missing from one file to the "
+        "next. A month passes if the gap is at most 1% of the balance, and 9 of 10 months must "
         f"pass. {used} of {len(pools)} pools pass and are used.",
         _lender_line(compared),
         "## Pools that are left out",

@@ -292,7 +292,8 @@ def main() -> int:
         for number in range(options.books):
             rng = random.Random(options.seed * 100_000 + number)  # noqa: S311
             write_book(folder, f"book-{number:04}", rng)
-        for sample in (ROOT / "web/public/samples").iterdir():
+        messy = (ROOT / "web/tests/files").glob("messy-*")
+        for sample in [*(ROOT / "web/public/samples").iterdir(), *messy]:
             (folder / sample.name).write_bytes(sample.read_bytes())
         files, forecasts, found = compare(folder)
     out = io.StringIO()

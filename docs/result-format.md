@@ -34,7 +34,7 @@ Money is in the currency of the loan file. Shares and chances go from 0 to 1.
 | `moves.chance` | Chance to move from the row status to the column status in one step. Each row adds up to 1. |
 | `moves.seen` | How many moves were seen in the user's own file, in the same layout. |
 | `moves.own_weight` | How much weight the user's own loans have. 1 means only their own. |
-| `moves.built_in` | The built-in model that was mixed with the user's own loans. Empty if none was used. |
+| `moves.built_in` | The model that was mixed with the user's own loans: a built-in one, or "own" for one that the user trained. Empty if none was used. |
 | `scenarios[]` | One forecast for each path of the economy. |
 | `scenarios[].id` | Same id as in the settings. |
 | `scenarios[].steps[].date` | Last day of the step. |

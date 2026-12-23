@@ -31,6 +31,7 @@ export interface Check {
 export const columns = columnsFile.columns as Column[];
 export const columnById = new Map(columns.map((column) => [column.id, column]));
 export const personalWords = columnsFile.personal_words;
+export const shortWords = new Map(Object.entries(columnsFile.short_words));
 export const personalHeaders = columnsFile.personal_headers;
 export const checks = checksFile.checks as Check[];
 export const checkById = new Map(checks.map((check) => [check.id, check]));

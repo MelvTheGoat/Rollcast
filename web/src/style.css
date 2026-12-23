@@ -207,7 +207,7 @@ summary {
 }
 
 .privacy,
-.note {
+p.note {
   padding: 0.6rem 0.9rem;
   background: var(--soft);
   border-left: 4px solid var(--link);

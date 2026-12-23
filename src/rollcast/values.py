@@ -91,7 +91,8 @@ def date(text: pl.Expr, day_first: bool = True) -> pl.Expr:
 
 def days_late(text: pl.Expr, decimal_mark: str = ".") -> pl.Expr:
     """Read days late from a number or a band. A band such as "31-60" gives its first day."""
-    low = text.str.to_lowercase()
+    # "Late (31-120 days)" says the same as "31-120 days".
+    low = text.str.to_lowercase().str.replace(r"^(late|past due|overdue|delinquent)[\s:(]+", "")
     return pl.coalesce(
         number(low.str.replace(r"\s*(days?|dpd|months?|payments?)$", ""), decimal_mark),
         pl.when(low.str.contains(r"^(current|on time|not late|up to date|performing)$")).then(0.0),
@@ -99,7 +100,7 @@ def days_late(text: pl.Expr, decimal_mark: str = ".") -> pl.Expr:
         low.str.extract(r"^(\d+)\s*\+", 1).cast(pl.Float64, strict=False),
         low.str.extract(r"^>=\s*(\d+)", 1).cast(pl.Float64, strict=False),
         low.str.extract(r"^>\s*(\d+)", 1).cast(pl.Float64, strict=False) + 1,
-        low.str.extract(r"^(<)", 1).is_not_null().replace_strict({True: 1.0}, default=None),
+        pl.when(low.str.contains(r"^(<|(in )?grace period$)")).then(1.0),
     )
 
 

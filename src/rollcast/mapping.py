@@ -5,6 +5,7 @@ The guess uses the column names and a look at the values. The user can fix it an
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -63,9 +64,20 @@ def load_mapping(path: Path) -> Mapping:
 
 
 def simple(name: str) -> str:
-    """Write a column name in lower case words: "currentBalance_USD" is "current balance usd"."""
+    """Write a column name in lower case words: "currentBalance_USD" is "current balance usd".
+
+    Accents are left out, so "Währung" is "wahrung".
+    """
+    letters = unicodedata.normalize("NFKD", name.replace("ß", "ss"))
+    name = "".join(letter for letter in letters if not unicodedata.combining(letter))
     name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name)
     return " ".join(re.sub(r"[^a-z0-9]+", " ", name.lower()).split())
+
+
+def full_name(header: str) -> str:
+    """The same words with short forms written out: "Mos. Left" is "months left"."""
+    short: dict[str, str] = spec.load("columns")["short_words"]
+    return " ".join(short.get(word, word) for word in simple(header).split())
 
 
 def name_score(header: str, column: spec.Column) -> int:
@@ -109,7 +121,7 @@ def guess_mapping(table: Table) -> Guess:
     scored = []
     for place, header in enumerate(table.headers):
         for order, column in enumerate(spec.columns().values()):
-            score = name_score(simple(header), column)
+            score = name_score(full_name(header), column)
             if not score:
                 continue
             if not _values_fit(texts[header], column.kind, decimal_mark):
@@ -133,13 +145,19 @@ def guess_mapping(table: Table) -> Guess:
     }
     if "interest_rate" in columns:
         header = columns["interest_rate"]
-        options |= _guess_rate(simple(header), texts[header], decimal_mark)
+        options |= _guess_rate(full_name(header), texts[header], decimal_mark)
+    if "days_late" not in columns and "lender_status" in columns:
+        # Some files say how late a loan is only in words, such as "30-59 days past due".
+        header = columns["lender_status"]
+        if _tells_days(texts[header], decimal_mark):
+            columns["days_late"] = header
+            columns = {name: columns[name] for name in spec.columns() if name in columns}
     if "days_late" in columns and re.search(
-        r"\b(months|payments|instalments|installments)\b", simple(columns["days_late"])
+        r"\b(months|payments|instalments|installments)\b", full_name(columns["days_late"])
     ):
         options["days_late_unit"] = "payments"
     if "scheduled_payment" in columns:
-        name = simple(columns["scheduled_payment"])
+        name = full_name(columns["scheduled_payment"])
         weekly = _snapshots_are_weekly(texts.get(columns.get("snapshot_date", "")), order_guess)
         if "week" in name or (weekly and "month" not in name):
             options["payment_every"] = "week"
@@ -160,9 +178,17 @@ def _values_fit(texts: pl.Series, kind: str, decimal_mark: str) -> bool:
         read = values.days_late(cell, decimal_mark)
     else:
         read = values.number(cell, decimal_mark)
+    # A rate above 100% is money, such as the German "Rate" for a payment.
+    fits = read.is_not_null() & (read.abs() <= 100 if kind == "percent" else True)
     unique = texts.to_frame().unique()
-    good = unique.select(read.is_not_null().mean().alias("share"))["share"][0]
+    good = unique.select(fits.mean().alias("share"))["share"][0]
     return float(good) >= 0.5
+
+
+def _tells_days(texts: pl.Series, decimal_mark: str) -> bool:
+    """True if a column of words has a number of days in it and most of it can be read as days."""
+    numbered = texts.str.contains(r"\d").any()
+    return bool(numbered) and _values_fit(texts, "days", decimal_mark)
 
 
 def _guess_decimal_mark(columns: list[pl.Series], separator: str | None) -> str:
@@ -209,7 +235,7 @@ def _guess_rate(header: str, texts: pl.Series, decimal_mark: str) -> dict[str, s
     marked = bool(texts.str.contains("%", literal=True).any())
     small = isinstance(middle, float) and middle < 1
     found = {"rate_unit": "fraction" if small and not marked else "percent"}
-    if re.search(r"\b(month|monthly|pm)\b", header):
+    if re.search(r"\b(month|monthly|pm|monatlich|mensuel|mensual|mensal|mensile|maand)\b", header):
         found["rate_period"] = "month"
     elif re.search(r"\b(week|weekly|pw)\b", header):
         found["rate_period"] = "week"

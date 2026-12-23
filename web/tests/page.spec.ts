@@ -50,6 +50,25 @@ for (const name of ["Car loans", "Small business loans", "Short personal loans"]
   });
 }
 
+// The files are made by tools/make_messy_files.py, which says what is odd about each one.
+for (const [name, loans] of [
+  ["messy-german.csv", 53],
+  ["messy-bank-export.csv", 55],
+  ["messy-workbook.xlsx", 55],
+  ["messy-broken.csv", 55],
+  ["messy-words-only.txt", 50],
+] as const) {
+  test(`the messy file ${name} gives a forecast without any help`, async ({ page }) => {
+    await page.goto("/");
+    await page.getByLabel("Loan file", { exact: true }).setInputFiles(`tests/files/${name}`);
+    await page.getByRole("button", { name: "These are right, check my file" }).click();
+    await expect(page.getByRole("heading", { name: "7. Take it with you" })).toBeVisible();
+    await expect(page.getByText(new RegExp(`\\b${loans} open loans\\b`)).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "5. The test on your past" })).toBeVisible();
+    await expect(page.getByText("NaN")).toHaveCount(0);
+  });
+}
+
 test("no request carries user data", async ({ page, context, baseURL }) => {
   const seen: { url: string; method: string; body: string | null }[] = [];
   context.on("request", (request) => {

@@ -89,7 +89,8 @@ export function readDate(cell: string, dayFirst = true): number | null {
 
 /** Read days late from a number or a band. A band such as "31-60" gives its first day. */
 export function readDaysLate(text: string, decimalMark = "."): number | null {
-  const low = text.toLowerCase();
+  // "Late (31-120 days)" says the same as "31-120 days".
+  const low = text.toLowerCase().replace(/^(late|past due|overdue|delinquent)[\s:(]+/, "");
   const plain = readNumber(low.replace(/\s*(days?|dpd|months?|payments?)$/, ""), decimalMark);
   if (plain !== null) return plain;
   if (/^(current|on time|not late|up to date|performing)$/.test(low)) return 0;
@@ -98,7 +99,7 @@ export function readDaysLate(text: string, decimalMark = "."): number | null {
   if (first) return Number(first[1]);
   const above = /^>\s*(\d+)/.exec(low);
   if (above) return Number(above[1]) + 1;
-  return low.startsWith("<") ? 1 : null;
+  return /^(<|(in )?grace period$)/.test(low) ? 1 : null;
 }
 
 /** Write a share as a percent. Halves go up, the same as in Python. */

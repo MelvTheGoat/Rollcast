@@ -27,13 +27,13 @@ History should include loans that were paid off or written off, at least once af
 
 ## Columns
 
-Your columns can have other names. Rollcast guesses which is which, and you can fix it.
+Your columns can have other names. Rollcast guesses which is which, and you can fix it. It knows common English names and short forms such as "Bal." or "Mos. Left", and some names in German, French, Spanish, Portuguese, Italian and Dutch. If no column has the days late, but the status says "30-59 days past due", it uses the status for both.
 
 <!-- table: columns -->
 
 | Column | Name | Need | Meaning | Names we know, for example |
 | --- | --- | --- | --- | --- |
-| `loan_id` | Loan ID | Needed | A code that is different for each loan and stays the same each month. | loan id, loan number, loan no, loan num |
+| `loan_id` | Loan ID | Needed | A code that is different for each loan and stays the same each month. | loan id, loan number, loan ref, loan reference |
 | `snapshot_date` | Snapshot date | Needed when the file has more than one date | The date the row describes. Needed when the file holds more than one month or week. | snapshot date, snapshot, as of date, as of |
 | `balance` | Balance | Needed | The amount still owed on the snapshot date, without future interest. | balance, current balance, outstanding balance, balance outstanding |
 | `days_late` | Days late | Needed | Days since the oldest missed payment was due. 0 means on time. | days late, days past due, dpd, days overdue |

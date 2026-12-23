@@ -1,7 +1,7 @@
 // Match the columns of a file to the columns Rollcast needs.
 // The guess uses the column names and a look at the values. The user can fix it and save it.
 
-import { columnById, columns, personalHeaders, personalWords, schemaProblems, type Column } from "./spec.ts";
+import { columnById, columns, personalHeaders, personalWords, schemaProblems, shortWords, type Column } from "./spec.ts";
 import type { Table, TextColumn } from "./table.ts";
 import { cleanText, readDate, readDaysLate, readNumber } from "./values.ts";
 
@@ -60,14 +60,27 @@ export function loadMapping(text: string): Mapping {
   return { columns: matched, options };
 }
 
-/** Write a column name in lower case words: "currentBalance_USD" is "current balance usd". */
+/**
+ * Write a column name in lower case words: "currentBalance_USD" is "current balance usd".
+ * Accents are left out, so "Währung" is "wahrung".
+ */
 export function simple(name: string): string {
   return name
+    .replaceAll("ß", "ss")
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
     .replace(/(?<=[a-z0-9])(?=[A-Z])/g, " ")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
+
+/** The same words with short forms written out: "Mos. Left" is "months left". */
+export const fullName = (header: string): string =>
+  simple(header)
+    .split(" ")
+    .map((word) => shortWords.get(word) ?? word)
+    .join(" ");
 
 /** How well a file column name fits a Rollcast column, from 0 to 100. */
 export function nameScore(header: string, column: Column): number {
@@ -130,7 +143,7 @@ export function guessMapping(table: Table): Guess {
   const scored: { score: number; order: number; place: number; header: string; id: string }[] = [];
   table.headers.forEach((header, place) => {
     columns.forEach((column, order) => {
-      let score = nameScore(simple(header), column);
+      let score = nameScore(fullName(header), column);
       if (!score) return;
       // Keep an exact name as a last choice, so the checks can show the bad values.
       if (!valuesFit(of(header), column.kind, decimalMark)) score = score === 100 ? 1 : 0;
@@ -153,6 +166,11 @@ export function guessMapping(table: Table): Guess {
     if (header !== undefined) matched[id] = header;
   }
 
+  if (matched.days_late === undefined && matched.lender_status !== undefined) {
+    // Some files say how late a loan is only in words, such as "30-59 days past due".
+    if (tellsDays(of(matched.lender_status), decimalMark)) matched.days_late = matched.lender_status;
+  }
+
   const dates = Object.entries(matched)
     .filter(([id]) => columnById.get(id)?.kind === "date")
     .map(([, header]) => of(header));
@@ -163,13 +181,13 @@ export function guessMapping(table: Table): Guess {
     date_order: dateOrder ?? "day_first",
   };
   if (matched.interest_rate) {
-    Object.assign(options, guessRate(simple(matched.interest_rate), of(matched.interest_rate), decimalMark));
+    Object.assign(options, guessRate(fullName(matched.interest_rate), of(matched.interest_rate), decimalMark));
   }
-  if (/\b(months|payments|instalments|installments)\b/.test(simple(matched.days_late ?? ""))) {
+  if (/\b(months|payments|instalments|installments)\b/.test(fullName(matched.days_late ?? ""))) {
     options.days_late_unit = "payments";
   }
   if (matched.scheduled_payment) {
-    const name = simple(matched.scheduled_payment);
+    const name = fullName(matched.scheduled_payment);
     const weekly = matched.snapshot_date !== undefined && areWeekly(of(matched.snapshot_date), dateOrder);
     if (name.includes("week") || (weekly && !name.includes("month"))) options.payment_every = "week";
   }
@@ -190,10 +208,15 @@ function valuesFit(texts: Texts, kind: string, decimalMark: string): boolean {
         : kind === "days"
           ? readDaysLate(text, decimalMark)
           : readNumber(text, decimalMark);
-    if (value !== null) good++;
+    // A rate above 100% is money, such as the German "Rate" for a payment.
+    if (value !== null && (kind !== "percent" || Math.abs(value) <= 100)) good++;
   }
   return good / texts.size >= 0.5;
 }
+
+/** True if a column of words has a number of days in it and most of it can be read as days. */
+const tellsDays = (texts: Texts, decimalMark: string): boolean =>
+  [...texts.keys()].some((text) => /\d/.test(text)) && valuesFit(texts, "days", decimalMark);
 
 /** Count values that can only be read one way, such as "1.234,56" or "12.5". */
 function guessDecimalMark(all: Texts[], separator: string | null): string {
@@ -260,7 +283,7 @@ function guessRate(header: string, texts: Texts, decimalMark: string): Partial<O
   const found: Partial<Options> = {
     rate_unit: middle !== null && middle < 1 && !marked ? "fraction" : "percent",
   };
-  if (/\b(month|monthly|pm)\b/.test(header)) found.rate_period = "month";
+  if (/\b(month|monthly|pm|monatlich|mensuel|mensual|mensal|mensile|maand)\b/.test(header)) found.rate_period = "month";
   else if (/\b(week|weekly|pw)\b/.test(header)) found.rate_period = "week";
   return found;
 }

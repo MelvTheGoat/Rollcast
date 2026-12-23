@@ -308,7 +308,9 @@ class Work {
         return value ?? NONE;
       });
       this.numbers[id] = Float64Array.from(codes, (code) => (code < 0 ? NONE : at(read, code)));
-      if (read.some((value) => !has(value))) {
+      // In a column that also holds the status, words without days are nothing odd.
+      const isStatus = kind === "days" && used[id] === used.lender_status;
+      if (!isStatus && read.some((value) => !has(value))) {
         bad.push([id, Uint8Array.from(codes, (code) => (code >= 0 && !has(at(read, code)) ? 1 : 0))]);
       }
     }
@@ -369,7 +371,7 @@ class Work {
       if (this.count && !this.num(id).some(has)) this.note("empty_column", 1, id);
     }
     if (this.count && options.empty_days_late === "leave_out") {
-      this.leaveOut("missing_days_late", (i) => !has(at(this.num("days_late"), i)), "days_late");
+      this.leaveOut("missing_days_late", (i) => !has(at(this.num("days_late"), i)) && at(this.mark, i) <= 0, "days_late");
     }
     if (this.problems.some((p) => p.level === "stop")) throw new StopError();
     this.leaveOut("missing_balance", (i) => !has(at(this.num("balance"), i)), "balance");
@@ -459,7 +461,7 @@ class Work {
     this.change("negative_balance", "balance", (i) => at(balance, i) < 0, 0);
     this.change("paid_off_with_balance", "balance", (i) => at(this.mark, i) === 1 && at(balance, i) > 0, 0);
     const days = this.num("days_late");
-    this.change("missing_days_late", "days_late", (i) => !has(at(days, i)) && at(balance, i) > 0, 0);
+    this.change("missing_days_late", "days_late", (i) => !has(at(days, i)) && at(balance, i) > 0 && at(this.mark, i) <= 0, 0);
     this.change("negative_days_late", "days_late", (i) => at(days, i) < 0, 0);
     const { days_late_unit: unit, payment_every: every } = this.mapping.options;
     const scale = unit === "payments" ? (PAYMENT_DAYS[every] ?? 30) : 1;

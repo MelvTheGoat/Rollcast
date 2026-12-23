@@ -52,7 +52,14 @@
       "repossession",
       "foreclosed",
       "bad debt",
-      "non performing written off"
+      "non performing written off",
+      "abgeschrieben",
+      "ausgefallen",
+      "castigado",
+      "passe en perte",
+      "baixado como perda",
+      "in sofferenza",
+      "afgeschreven"
     ],
     "paid_off": [
       "paid off",
@@ -64,7 +71,15 @@
       "repaid",
       "completed",
       "prepaid",
-      "redeemed"
+      "redeemed",
+      "bezahlt",
+      "zuruckgezahlt",
+      "getilgt",
+      "pagado",
+      "rembourse",
+      "quitado",
+      "estinto",
+      "afgelost"
     ],
     "open": [
       "active",
@@ -86,7 +101,24 @@
       "watch",
       "watchlist",
       "substandard",
-      "doubtful"
+      "doubtful",
+      "in grace period",
+      "aktiv",
+      "laufend",
+      "in verzug",
+      "activo",
+      "vigente",
+      "atrasado",
+      "actif",
+      "en cours",
+      "en retard",
+      "ativo",
+      "em atraso",
+      "attivo",
+      "in corso",
+      "in ritardo",
+      "actief",
+      "lopend"
     ]
   }
 }

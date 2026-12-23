@@ -26,6 +26,7 @@ PAYMENTS_IN_YEAR = {
 PAYMENT_DAYS = {"week": 7, "two_weeks": 14, "month": 30, "quarter": 90}
 END_COLUMNS = ("end_date", "months_left", "weeks_left")
 ROWS_SHOWN = 100
+CLOSED = pl.col("mark").is_in(["default", "paid_off"]).fill_null(False)
 KINDS: dict[str, pl.DataType] = {"text": pl.String(), "date": pl.Date()}
 
 
@@ -222,7 +223,10 @@ class _Work:
                 cell = values.number(cell, mark)
             reads.append(cell.alias(column.id))
         self.frame = texts.select(ROW, *reads)
-        for column_id in used:
+        for column_id, header in used.items():
+            # In a column that also holds the status, words without days are nothing odd.
+            if column_id == "days_late" and header == used.get("lender_status"):
+                continue
             if spec.columns()[column_id].kind != "text":
                 bad = self.frame[column_id].is_null() & texts[column_id].is_not_null()
                 self.report("unreadable_value", pl.lit(bad), column_id)
@@ -265,7 +269,9 @@ class _Work:
             if self.frame.height and self.frame[column_id].is_null().all():
                 self.stop("empty_column", column_id)
         if self.frame.height and self.options["empty_days_late"] == "leave_out":
-            self.leave_out("missing_days_late", pl.col("days_late").is_null(), "days_late")
+            self.leave_out(
+                "missing_days_late", pl.col("days_late").is_null() & ~CLOSED, "days_late"
+            )
         if any(p.level == "stop" for p in self.problems):
             raise _StopError
         self.leave_out("missing_balance", pl.col("balance").is_null(), "balance")
@@ -342,7 +348,8 @@ class _Work:
         paid = (pl.col("mark") == "paid_off") & (pl.col("balance") > 0)
         self.change("paid_off_with_balance", "balance", paid, zero)
         owed = pl.col("balance") > 0
-        self.change("missing_days_late", "days_late", pl.col("days_late").is_null() & owed, zero)
+        unknown = pl.col("days_late").is_null() & owed & ~CLOSED
+        self.change("missing_days_late", "days_late", unknown, zero)
         self.change("negative_days_late", "days_late", pl.col("days_late") < 0, zero)
         days = pl.col("days_late").fill_null(0)
         if self.options["days_late_unit"] == "payments":

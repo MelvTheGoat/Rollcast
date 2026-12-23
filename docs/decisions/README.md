@@ -20,3 +20,4 @@ Each record says what was decided, why, and what it costs us. A record is not ch
 16. [The local API and MCP server use no extra packages](0016-local-api-without-packages.md)
 17. [Follow loans that get a new number](0017-loans-with-new-numbers.md)
 18. [When a new model is used](0018-when-a-new-model-is-used.md)
+19. [No neural network for now](0019-no-neural-network.md)

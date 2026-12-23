@@ -15,9 +15,11 @@ import polars as pl
 from pipeline.backtest import HORIZONS, errors, load_histories, on_the_same_windows
 from pipeline.pool_history import TARGETS, History, month_date
 from pipeline.ranges import CORRECTS_ITSELF, RANGE, SIZES, with_past_errors
+from rollcast import spec
 
 RELEASES = "https://github.com/MelvTheGoat/Rollcast/releases"
-COMMAND = "uv run python -m pipeline.results --data work/cars --tests work/learn/tests.parquet"
+COMMAND = """uv run python -m pipeline.results --data work/cars --tests work/model/tests.parquet \\
+  --scores work/model/payments.parquet --models work/model"""
 PAGE = Path("docs/results.md")
 SUMMARY = Path("track-record/backtest.json")
 NAMES = {
@@ -228,8 +230,14 @@ def write(data: Path, tests: Path, scores: Path | None, models: Path | None) -> 
     ]
     if scores and scores.exists():
         parts += _score_part(rows, scores, shown)
+    if mine == "model":
+        parts += _worse_part(rows, mine, simple, scores)
     if models:
         parts += _split_part(models)
+        if (models.parent / "small.parquet").exists():
+            parts += _small_part(models.parent / "small.parquet")
+        elif (models / "small.parquet").exists():
+            parts += _small_part(models / "small.parquet")
     parts += [
         "## How to repeat this",
         f"The data and the tests are files in the [releases]({RELEASES}) of this repo. "
@@ -320,9 +328,7 @@ def _coverage_by_year(inside: pl.DataFrame, best: dict[str, str]) -> str:
 
 
 def _score_part(rows: pl.DataFrame, path: Path, shown: list[str]) -> list[str]:
-    middle = pl.read_parquet(path).select("cik", "middle_score").unique().drop_nulls()
-    joined = rows.join(middle.with_columns(pl.col("cik").cast(rows.schema["cik"])), on="cik")
-    place = pl.sum_horizontal(pl.col("middle_score") >= low for low, _, _ in SCORES) - 1
+    joined, place = _with_score(rows, path)
     return [
         "## By credit score",
         "Six months ahead. A pool is placed by the credit score of its middle loan at the start.",
@@ -337,28 +343,166 @@ def _score_part(rows: pl.DataFrame, path: Path, shown: list[str]) -> list[str]:
     ]
 
 
+def _worse_part(rows: pl.DataFrame, mine: str, simple: str, middle: Path | None) -> list[str]:
+    """Every year, lender and score group in which the simple method was better."""
+    shown = rows.filter(pl.col("horizon") == 6, pl.col("method").is_in([mine, simple]))
+    groups: list[tuple[str, pl.DataFrame]] = [
+        ("Year ", shown.with_columns(name=pl.col("year").cast(pl.String))),
+        ("", shown.with_columns(name=pl.col("lender"))),
+    ]
+    if middle and middle.exists():
+        joined, place = _with_score(shown, middle)
+        named = place.cast(pl.Int64).replace_strict(dict(enumerate(s[2] for s in SCORES)))
+        groups.append(("Credit score ", joined.with_columns(name=named)))
+    lines = []
+    for kind, table in groups:
+        wide = errors(table, "name").pivot(
+            on="method", index=["target", "name", "pools"], values="error_percent"
+        )
+        lines += [
+            [
+                f"{kind}{row['name']}",
+                TITLES[row["target"]],
+                str(row["pools"]),
+                _percent(row[mine]),
+                _percent(row[simple]),
+            ]
+            for row in wide.filter(pl.col(mine) > pl.col(simple)).sort("name", "target").to_dicts()
+        ]
+    text = (
+        "Every year, lender and credit score group in which the simple method had a smaller "
+        "error, six months ahead. Groups with few pools can differ by luck."
+    )
+    if not lines:
+        return ["## Where the model does worse", "In no year, lender or credit score group."]
+    head = ["Group", "Number", "Pools", NAMES[mine], NAMES[simple]]
+    return ["## Where the model does worse", text, markdown(head, lines)]
+
+
+def _with_score(rows: pl.DataFrame, path: Path) -> tuple[pl.DataFrame, pl.Expr]:
+    """The pools with the credit score of their middle loan, and the place of its group."""
+    middle = pl.read_parquet(path).select("cik", "middle_score").unique().drop_nulls()
+    place = pl.sum_horizontal(pl.col("middle_score") >= low for low, _, _ in SCORES) - 1
+    return rows.join(middle.with_columns(pl.col("cik").cast(rows.schema["cik"])), on="cik"), place
+
+
 def _split_part(models: Path) -> list[str]:
+    """The model against other kinds of models, and by group of borrowers."""
     entries = [json.loads(path.read_text()) for path in sorted(models.glob("moves-*.json"))]
     entries = [entry for entry in entries if "score_split" in entry]
     if not entries:
         return []
-    rows = [
-        [
-            str(e["year"]),
-            *(f"{e[name]:.4f}" for name in ("score_table_of_moves", "score_split", "score_free")),
-        ]
-        for e in entries
+    for entry in entries:
+        network = models / f"sequence-{entry['year']}.json"
+        if network.exists():
+            entry |= json.loads(network.read_text())
+    names = {
+        "score_table_of_moves": "Same chance for all",
+        "score_split": "Our model",
+        "score_free": "Without the split",
+        "score_sequence": "Neural network",
+    }
+    names = {key: name for key, name in names.items() if all(key in e for e in entries)}
+    rows = [[str(e["year"]), *(f"{e[name]:.4f}" for name in names)] for e in entries]
+
+    def better(name: str) -> float:
+        return sum(100 * (1 - e[name] / e["score_split"]) for e in entries) / len(entries)
+
+    parts = [
+        "## Other kinds of models",
+        "Our model is split into a loan part and a time part, so that it can run in a browser and "
+        "give reasons. This table compares it with others on single moves of loans, in years the "
+        "models never saw. The number is the log loss, a measure of how far the chances were from "
+        "what happened. Smaller is better.",
+        markdown(["Year", *names.values()], rows),
+        f"On average, the model without the split is {better('score_free'):.1f}% better than ours.",
     ]
-    lost = [100 * (e["score_split"] / e["score_free"] - 1) for e in entries]
+    if "score_sequence" in names:
+        parts[-1] += (
+            f" The neural network, which reads the last 12 months of each loan, is "
+            f"{better('score_sequence'):.1f}% better. We [do not use "
+            "it](decisions/0019-no-neural-network.md)."
+        )
+    return parts + _group_part(entries)
+
+
+def _group_part(entries: list[dict[str, Any]]) -> list[str]:
+    known = [entry for entry in entries if entry.get("groups")]
+    if not known:
+        return []
+    names = [group["group"] for group in known[-1]["groups"]]
+    lines = []
+    for place, name in enumerate(names):
+        ratios = [
+            e["groups"][place]["expected"] / max(e["groups"][place]["real"], 1e-9) for e in known
+        ]
+        lines.append([name[0].upper() + name[1:], *(f"{ratio:.2f}" for ratio in ratios)])
     return [
-        "## What the split design costs",
-        "The model is split into a loan part and a time part, so that it can run in a browser. "
-        "This table compares single moves of loans in years the model never saw. The number is "
-        "the log "
-        "loss, a measure of how far the chances were from what happened. Smaller is better.",
-        markdown(["Year", "Same chance for all", "Split model", "Without the split"], rows),
-        f"On average, the split makes the score {sum(lost) / len(lost):.1f}% "
-        + ("worse." if sum(lost) > 0 else "better, or no worse."),
+        "## Is it equally right for each group of borrowers?",
+        "Expected defaults in the next month for each real one, in years the model never saw. "
+        "Above 1 means that the model expected too many. A group should be close to the line for "
+        "all loans. If not, its borrowers look riskier, or safer, than they are. This is before "
+        "the model corrects itself with the last months of each pool.",
+        markdown(["Group", *(str(entry["year"]) for entry in known)], lines),
+    ]
+
+
+def _small_part(path: Path) -> list[str]:
+    """The lender tool on small samples of the pools."""
+    rows = pl.read_parquet(path)
+    used = f"model_{spec.load('engine')['built_in_weight']}"
+    names = {used: "with model", "no_model": "without", "last_three_months": "same as before"}
+    keys = ["size", "history", "target", "method"]
+    year = rows.group_by("cik", "month", *keys).agg(pl.col("forecast", "actual").sum())
+    gap = (pl.col("forecast") - pl.col("actual")).abs().sum()
+    found = year.group_by(keys).agg(
+        (100 * gap / pl.col("actual").sum()).alias("error"), pl.len().alias("books")
+    )
+    values = {tuple(row[:4]): row[4] for row in found.iter_rows()}
+    books = {tuple(row[:2]): row[5] for row in found.iter_rows()}
+    targets = {"cash": "Cash", "defaults": "Defaults", "net_loss": "Net losses"}
+    lines = []
+    for size, history in sorted(books):
+        line = [f"{size:,}", str(history), str(books[size, history])]
+        for target in targets:
+            mine = {name: values[size, history, target, name] for name in names}
+            line += [_bold_if_best(mine, name) for name in names]
+        lines.append(line)
+    heads = [f"{title}, {name}" for title in targets.values() for name in names.values()]
+    inside = (
+        rows.filter(pl.col("method") == used, pl.col("low").is_not_null())
+        .group_by("size", "history", "target")
+        .agg(100 * pl.col("actual").is_between("low", "high").mean())
+    )
+    shares = {tuple(row[:3]): row[3] for row in inside.iter_rows()}
+    held = [
+        [f"{size:,}", str(history)] + [_percent(shares.get((size, history, t))) for t in targets]
+        for size, history in sorted(books)
+        if any((size, history, t) in shares for t in targets)
+    ]
+    sizes = sorted({size for size, _ in books})
+    weights = sorted(int(m[6:]) for m in rows["method"].unique() if m.startswith("model_"))
+    every = found.group_by("size", "method").agg(pl.col("error").mean())
+    means = {tuple(row[:2]): row[2] for row in every.iter_rows()}
+    tried = [
+        [str(weight), *(_percent(means[size, f"model_{weight}"]) for size in sizes)]
+        for weight in weights
+    ]
+    return [
+        "## The lender tool on small books",
+        "Most lenders have far fewer loans than these pools. So we took random samples of loans, "
+        "gave the lender tool only their last months as a loan file, and compared its forecast "
+        "with what those loans did in the next 12 months. The built-in model came from the time "
+        "before. New loans are not part of this test.",
+        'The error for 12 months in total. "Without" means only the moves in the file. "Same as '
+        'before" repeats the average of the last three months. A file with three months has two.',
+        markdown(["Loans", "Months in the file", "Books", *heads], lines),
+        "The share of single months in which the result was inside the range, which should be "
+        f"{RANGE:.0%}. With three months there is too little history for a range.",
+        markdown(["Loans", "Months in the file", *targets.values()], held),
+        "The built-in model counts as much as a fixed number of the user's own loans in each "
+        f"group. The tool uses {used[6:]}. This is the average error for other numbers.",
+        markdown(["Counts as", *(f"{size:,} loans" for size in sizes)], tried),
     ]
 
 

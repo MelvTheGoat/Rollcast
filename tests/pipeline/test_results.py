@@ -1,11 +1,21 @@
 """The results page: which method is best, and ranges that use only what was known."""
 
+from pathlib import Path
+
 import numpy as np
 import polars as pl
 import pytest
 
 from pipeline.ranges import PastErrors, range_factors, widened, with_past_errors
-from pipeline.results import coverage, markdown, pick_best, split_table
+from pipeline.results import (
+    _small_part,
+    _worse_part,
+    coverage,
+    markdown,
+    pick_best,
+    split_table,
+)
+from pipeline.small_books import COLUMNS
 
 START = 2020 * 12
 
@@ -127,3 +137,37 @@ def test_today_uses_the_same_rules_as_the_test_on_past_years() -> None:
         value, ends = past.apply(row["method"], row["target"], 1, 100.0, 100.0)
         assert value == pytest.approx(row["forecast"])
         assert ends == pytest.approx((row["low"], row["high"]))
+
+
+def test_groups_where_the_simple_method_is_better_are_listed() -> None:
+    rows = []
+    for cik, lender, model in ((1, "A", 0.1), (2, "B", 0.5)):
+        for method, error in (("model", model), ("last_three_months", 0.2)):
+            values = (cik, 24_000, method, "cash", 6, 100 * (1 + error), 100.0, 2000, lender)
+            rows.append(values)
+    names = ["cik", "made", "method", "target", "horizon", "forecast", "actual", "year", "lender"]
+    table = pl.DataFrame(rows, schema=names, orient="row")
+    text = "\n".join(_worse_part(table, "model", "last_three_months", None))
+    assert "| B | Cash collected | 1 | 50.0% | 20.0% |" in text
+    assert "| A |" not in text
+    # Both together: 30% against 20%.
+    assert "| Year 2000 | Cash collected | 2 | 30.0% | 20.0% |" in text
+
+
+def test_the_small_books_are_shown_by_size_and_history(tmp_path: Path) -> None:
+    rows = [
+        (1, 5, 500, 6, method, step, target, value, low, high, 100.0)
+        for method, value, low, high in (
+            ("model_40", 90.0, 80.0, 120.0),
+            ("model_10", 70.0, None, None),
+            ("no_model", 80.0, None, None),
+            ("last_three_months", 100.0, None, None),
+        )
+        for step in (1, 2)
+        for target in ("cash", "defaults", "net_loss")
+    ]
+    pl.DataFrame(rows, schema=COLUMNS, orient="row").write_parquet(tmp_path / "small.parquet")
+    text = "\n".join(_small_part(tmp_path / "small.parquet"))
+    assert "| 500 | 6 | 1 | 10.0% | 20.0% | **0.0%** |" in text
+    assert "| 500 | 6 | 100.0% | 100.0% | 100.0% |" in text
+    assert "| 10 | 30.0% |" in text

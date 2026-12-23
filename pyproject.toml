@@ -13,7 +13,7 @@ dependencies = ["fastexcel>=0.22", "jsonschema>=4.26", "polars>=2.2"]
 Source = "https://github.com/MelvTheGoat/Rollcast"
 
 [dependency-groups]
-dev = ["numpy", "types-jsonschema", "xlsxwriter", "hypothesis", "mypy", "pip-audit", "pytest", "ruff"]
+dev = ["types-jsonschema", "xlsxwriter", "hypothesis", "mypy", "pip-audit", "pytest", "ruff"]
 
 [build-system]
 requires = ["hatchling"]

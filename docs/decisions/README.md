@@ -16,3 +16,4 @@ Each record says what was decided, why, and what it costs us. A record is not ch
 12. [Use US unemployment as first published, not state figures](0012-first-published-unemployment.md)
 13. [Start from a built-in model](0013-start-from-a-built-in-model.md)
 14. [Ship the models as a small file of trees](0014-a-small-file-of-trees.md)
+15. [Train with XGBoost](0015-train-with-xgboost.md)

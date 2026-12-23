@@ -251,13 +251,13 @@ def test_months_after_a_missing_month_are_marked() -> None:
     # No move is counted across the missing month.
     assert pool.moves["month"].unique().to_list() == [apr]
     inside = inside_checks(pool.totals.with_columns(cik=pl.lit(7)))
-    assert inside.rows() == [(7, 1, 1, 1)]
+    assert inside.rows() == [(7, 1, 1, 1, 0.0)]
 
 
 def test_a_pool_is_used_only_if_its_numbers_add_up(pool: Pool) -> None:
     totals = pl.concat([pool.totals.with_columns(cik=pl.lit(7))] * 4)
-    good = totals.with_columns(jump=pl.lit(0.0), gap=pl.lit(0.0))
-    bad = totals.with_columns(jump=pl.col("opening"), gap=pl.col("opening"))
+    good = totals.with_columns(jump=pl.lit(0.0), gap=pl.lit(0.0), gone_paid_loans=pl.lit(0))
+    bad = good.with_columns(jump=pl.col("opening"), gap=pl.col("opening"))
     entry = verdicts(inside_checks(good), None)["7"]
     assert entry["use"]
     assert entry["months_compared_with_lender"] == 0
@@ -267,3 +267,69 @@ def test_a_pool_is_used_only_if_its_numbers_add_up(pool: Pool) -> None:
     ]
     lender = pl.DataFrame({"cik": [7, 7], "matches": [True, False]})
     assert not verdicts(inside_checks(good), lender)["7"]["use"]
+
+
+def _book(month: dt.date, names: str, balance: float, **more: Any) -> pl.DataFrame:
+    """Ten loans with different scores. Each pays 100 in a month."""
+    facts = {"start": dt.date(2022, 1, 1), "amount": 1500.0} | more
+    return loans(
+        month,
+        *(open_loan(f"{names}{k}", balance + k, 100, score=600.0 + k, **facts) for k in range(10)),
+    )
+
+
+def test_a_loan_with_a_new_number_is_the_same_loan() -> None:
+    jan, feb, mar, apr = MONTHS
+    # All numbers change in February, and again in April.
+    parts = [(jan, "A", 1000), (feb, "B", 900), (mar, "B", 800), (apr, "C", 700)]
+    found = clean_pool([filing(n, _book(m, name, b)) for n, (m, name, b) in enumerate(parts)])
+    assert found.notes["new_numbers"] == 20
+    assert found.facts.height == 10
+    assert found.months.height == 40
+    assert found.totals["gone_paid"].sum() == 0
+
+
+def test_numbers_that_change_for_one_month_only() -> None:
+    parts = zip(MONTHS, "ABAA", (1000, 900, 800, 700), strict=True)
+    found = clean_pool([filing(n, _book(m, name, b)) for n, (m, name, b) in enumerate(parts)])
+    assert found.notes["new_numbers"] == 10
+    assert found.facts.height == 10
+
+
+def test_a_file_of_another_pool_is_left_out() -> None:
+    jan, feb, mar, apr = MONTHS
+    books = [
+        _book(jan, "A", 1000),
+        _book(feb, "X", 300, term=24.0),
+        _book(mar, "A", 800),
+        _book(apr, "A", 700),
+    ]
+    found = clean_pool([filing(n, book) for n, book in enumerate(books)])
+    assert found.notes["files_of_another_pool"] == ["2023-02"]
+    assert found.notes["missing_months"] == ["2023-02"]
+    assert found.facts.height == 10
+    assert found.totals["gone_paid"].sum() == 0
+
+
+def test_loans_that_look_alike_are_not_linked() -> None:
+    jan, feb, mar, _ = MONTHS
+    same = {"start": dt.date(2022, 1, 1), "amount": 900.0}
+    twins = [open_loan(f"T{k}", 500, 100, **same) for k in range(2)]
+    new = [open_loan(f"U{k}", 400, 100, **same) for k in range(2)]
+    books = [
+        pl.concat([_book(jan, "A", 1000), loans(jan, *twins)]),
+        pl.concat([_book(feb, "B", 900), loans(feb, *new)]),
+        _book(mar, "B", 800),
+    ]
+    found = clean_pool([filing(n, book) for n, book in enumerate(books)])
+    assert found.notes["new_numbers"] == 10
+    # The two old numbers were only in the first file, so those loans were never in the pool.
+    assert found.facts.height == 12
+
+
+def test_a_pool_whose_loans_vanish_at_once_is_not_used() -> None:
+    parts = zip(MONTHS, "AABB", (1000, 900, 555, 455), strict=True)
+    found = clean_pool([filing(n, _book(m, name, b)) for n, (m, name, b) in enumerate(parts)])
+    totals = found.totals.with_columns(cik=pl.lit(5))
+    reasons = verdicts(inside_checks(totals), None)["5"]["reasons"]
+    assert "many loans are missing from one month to the next" in reasons

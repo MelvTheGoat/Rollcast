@@ -18,6 +18,7 @@ from pipeline.sec import list_forms, report_text, sec_web
 from pipeline.web import Web
 
 INSIDE_LIMIT = 0.01  # of the balance at the start of the month
+GONE_LIMIT = 0.1  # share of the loans that may be missing from one file to the next
 MONTHS_NEEDED = 0.9  # share of months that must pass. One bad month is always allowed
 
 
@@ -26,6 +27,7 @@ def inside_checks(totals: pl.DataFrame) -> pl.DataFrame:
     start = pl.max_horizontal("opening", "balance_before").clip(1)
     chain = pl.col("jump") / start <= INSIDE_LIMIT
     explained = pl.col("gap") / start <= INSIDE_LIMIT
+    gone = pl.col("gone_paid_loans") / (pl.col("open_loans") + pl.col("gone_paid_loans")).clip(1)
     # A month after a missing one cannot be compared with the month before.
     return (
         totals.filter("follows")
@@ -34,6 +36,7 @@ def inside_checks(totals: pl.DataFrame) -> pl.DataFrame:
             pl.len().alias("months"),
             chain.sum().alias("chain"),
             explained.sum().alias("explained"),
+            gone.max().alias("gone"),
         )
         .sort("cik")
     )
@@ -72,6 +75,8 @@ def verdicts(inside: pl.DataFrame, lender: pl.DataFrame | None) -> dict[str, dic
             reasons.append("the balance does not carry over from month to month")
         if row["months"] - row["explained"] > allowed:
             reasons.append("payments and charge-offs do not explain the balance")
+        if row["gone"] > GONE_LIMIT:
+            reasons.append("many loans are missing from one month to the next")
         compared = 0
         if lender is not None and lender.height:
             mine = lender.filter((pl.col("cik") == row["cik"]) & pl.col("matches").is_not_null())

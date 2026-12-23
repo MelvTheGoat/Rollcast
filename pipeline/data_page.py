@@ -62,6 +62,7 @@ def make_page(pools: dict[str, Any], totals: pl.DataFrame, checks: dict[str, Any
     first = min(pool["first_month"] for pool in pools.values())
     last = max(pool["last_month"] for pool in pools.values())
     missing = sum(len(pool["notes"].get("missing_months") or []) for pool in pools.values())
+    strange = sum(len(p["notes"].get("files_of_another_pool") or []) for p in pools.values())
     used = sum(bool(entry["use"]) for entry in checks.values())
     compared = sum(entry["months_compared_with_lender"] for entry in checks.values())
     faults = [
@@ -84,6 +85,16 @@ def make_page(pools: dict[str, Any], totals: pl.DataFrame, checks: dict[str, Any
             "Charge-offs repeated in later months",
             f"USD {abs(_sum(pools, 'repeated_charge_offs')) / 1e6:,.0f} million",
             "Only the first one is counted",
+        ],
+        [
+            "Loans that got a new number",
+            f"{_sum(pools, 'new_numbers'):,.0f}",
+            "Followed under the old number, if all fixed facts and the balance are the same",
+        ],
+        [
+            "Months whose file holds the loans of another pool",
+            f"{strange:,}",
+            "Left out, like a missing month",
         ],
         [
             "Loans that leave the file with money still owed",
@@ -109,9 +120,10 @@ def make_page(pools: dict[str, Any], totals: pl.DataFrame, checks: dict[str, Any
         f"{len(pools)} pools from {len({pool['lender'] for pool in pools.values()})} lenders, "
         f"{loans:,} loans and {rows:,} loan-months, from {first} to {last}.",
         "## Checks",
-        "Two checks look inside the files. The balance at the start of a month must be the balance "
-        "at the end of the month before. And payments and charge-offs must explain how the balance "
-        "changed. A month passes if the gap is at most 1% of the balance, and 9 of 10 months must "
+        "Three checks look inside the files. The balance at the start of a month must be the "
+        "balance at the end of the month before. Payments and charge-offs must explain how the "
+        "balance changed. And no more than 10% of the loans may be missing from one file to the next. "
+        "A month passes if the gap is at most 1% of the balance, and 9 of 10 months must "
         f"pass. {used} of {len(pools)} pools pass and are used.",
         _lender_line(compared),
         "## Pools that are left out",
@@ -135,7 +147,7 @@ def _lender_line(compared: int) -> str:
     if compared:
         return f"We also compared {compared:,} months with the lenders' own monthly reports."
     return (
-        "The third check, against the lenders' own monthly reports for every pool, has not run "
+        "Another check, against the lenders' own monthly reports for every pool, has not run "
         "yet. It needs a contact email for the SEC. Two pools were compared by hand, and "
         "[both matched](decisions/0011-car-loans-from-a-public-copy.md)."
     )

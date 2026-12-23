@@ -20,6 +20,10 @@ PAID, DEFAULT, REMOVED, GONE = 1, 2, 3, 4
 CHARGE_OFF_CODE = 4
 REMOVED_CODES = (2.0, 3.0, 5.0)
 GONE_DEFAULT_DAYS = 90
+# Facts of a loan that stay the same when the lender gives it a new number.
+SAME = ("start", "amount", "term", "start_rate", "score")
+MANY_NEW = 0.01  # new numbers, as a share of the loans of a month
+OTHER_POOL = 0.5  # share of new loans, and of missing ones, when a file is from another pool
 
 
 @dataclass(frozen=True)
@@ -49,6 +53,7 @@ class Pool:
 def clean_pool(filings: list[Filing]) -> Pool:
     notes: dict[str, int | float | list[str]] = {}
     rows, known = _one_file_a_month(filings, notes)
+    rows, known = _follow_new_numbers(rows, known, notes)
     rows = _drop_loans_never_in_pool(rows, notes)
     rows = _fix_values(rows, notes)
     rows = _find_ends(rows, notes)
@@ -121,6 +126,77 @@ def _best_files(rows: pl.DataFrame, months: pl.DataFrame) -> list[int]:
         chosen.append(best)
         later = ids[best]
     return chosen[::-1]
+
+
+def _follow_new_numbers(
+    rows: pl.DataFrame, known: pl.DataFrame, notes: dict[str, int | float | list[str]]
+) -> tuple[pl.DataFrame, pl.DataFrame]:
+    """Follow loans whose number changed, and leave out a month whose file is from another pool.
+
+    A lender can give every loan a new number. Then the old loans would seem to be paid off. We
+    link two numbers only if one ends where the other begins, and all fixed facts are the same,
+    and the new opening balance is the old balance.
+    """
+    parts = {day: rows.filter(pl.col("month") == day) for day in known["month"]}
+    days = list(parts)
+    linked, wrong = 0, []
+    before: pl.DataFrame | None = None
+    names: dict[str, str] = {}  # the newest number of a loan and its first number
+    for place, day in enumerate(days):
+        now = parts[day]
+        if names:
+            now = now.with_columns(pl.col("id").replace(names))
+        if before is not None:
+            fresh = now.join(before, on="id", how="anti")
+            away = before.filter(pl.col("balance") > 0).join(now, on="id", how="anti")
+            if fresh.height > MANY_NEW * now.height and away.height:
+                pairs = _link(away, fresh, next_month=before["month"][0] == _month_before(day))
+                linked += len(pairs)
+                now = now.with_columns(pl.col("id").replace(pairs))
+                names = {number: pairs.get(first, first) for number, first in names.items()} | pairs
+                if _is_another_pool(
+                    before, now, parts[days[place + 1]] if days[place + 1 :] else None
+                ):
+                    wrong.append(day)
+                    continue
+        parts[day] = now
+        before = now
+    notes["new_numbers"] = linked
+    notes["files_of_another_pool"] = [str(day)[:7] for day in wrong]
+    if not linked and not wrong:
+        return rows, known
+    rows = pl.concat([part for day, part in parts.items() if day not in wrong])
+    return rows.sort("id", "month"), known.filter(~pl.col("month").is_in(wrong))
+
+
+def _is_another_pool(before: pl.DataFrame, now: pl.DataFrame, after: pl.DataFrame | None) -> bool:
+    """Most loans are new here, most old ones are missing, and the new ones do not come again."""
+    fresh = now.join(before, on="id", how="anti")
+    still_open = before.filter(pl.col("balance") > 0)
+    away = still_open.join(now, on="id", how="anti")
+    stay = after is not None and fresh.join(after, on="id", how="semi").height > 0
+    return (
+        fresh.height > OTHER_POOL * now.height
+        and away.height > OTHER_POOL * still_open.height
+        and not stay
+    )
+
+
+def _month_before(day: dt.date) -> dt.date:
+    return (day - dt.timedelta(days=1)).replace(day=1)
+
+
+def _link(old: pl.DataFrame, new: pl.DataFrame, *, next_month: bool) -> dict[str, str]:
+    """New numbers with the old number of the same loan. Loans that look alike are left alone."""
+    same = [*SAME, "owed"] if next_month else [*SAME]
+    told = ("start", "amount")  # without these, two loans look alike too easily
+    old, new = old.drop_nulls(told), new.drop_nulls(told)
+    ours = old.select("id", *SAME, owed=pl.col("balance").round(2))
+    theirs = new.select("id", *SAME, owed=pl.col("opening").round(2))
+    pairs = ours.filter(pl.struct(same).is_unique()).join(
+        theirs.filter(pl.struct(same).is_unique()), on=same, nulls_equal=True, suffix="_new"
+    )
+    return dict(pairs.select("id_new", "id").iter_rows())
 
 
 def _drop_loans_never_in_pool(

@@ -25,7 +25,7 @@ AGENT = "rollcast"
 LISTING = 1.5  # requests a second
 FILES = 3.0  # requests a second for each pool. The limit is 3,000 files in 5 minutes
 # Raise this when the cleaning changes, so every pool is loaded again.
-VERSION = 6
+VERSION = 7
 PACK: dict[str, Any] = {"compression": "zstd", "compression_level": 9}
 
 

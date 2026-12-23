@@ -42,13 +42,23 @@ The money that fails and does not come back in the next 12 months is the core of
 
 ## Does the range hold the result?
 
-Each forecast has a range that should hold the result 80% of the time. The range comes from the size of past errors that were known when the forecast was made. This is the share of results that really fell inside.
+Each forecast has a range that should hold the result 80% of the time. The range comes from the size of past errors that were known when the forecast was made. If older ranges held too few results, the new ones are made wider. This is the share of results that really fell inside.
 
 | Forecast | 1 month | 3 months | 6 months | 12 months |
 | --- | ---: | ---: | ---: | ---: |
-| Cash collected, last three months | 79.0% | 78.6% | 74.4% | 68.6% |
-| Defaults, last three months | 81.6% | 81.7% | 82.6% | 78.8% |
-| Net losses, last three months | 74.0% | 69.4% | 65.9% | 60.0% |
+| Cash collected, last three months | 85.3% | 84.4% | 84.7% | 79.2% |
+| Defaults, last three months | 83.7% | 87.7% | 86.2% | 81.8% |
+| Net losses, last three months | 77.5% | 81.4% | 74.0% | 67.7% |
+
+The same by year in which the forecast was made, 12 months ahead:
+
+| Forecast | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cash collected | 54.5% | 71.9% | 72.4% | 92.5% | 95.6% | 99.2% |
+| Defaults | 56.7% | 63.4% | 95.4% | 94.7% | 93.3% | 94.4% |
+| Net losses | 30.8% | 41.6% | 89.9% | 97.1% | 92.7% | 98.2% |
+
+A range from past errors cannot know about a kind of year that has never happened. In 2020 and 2021 there were only a few years of filings to learn from, and then came the pandemic, help from the state and high car prices.
 
 ## Without the correction
 

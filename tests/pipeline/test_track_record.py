@@ -11,7 +11,6 @@ from pipeline.track_record import (
     changed_in_history,
     check_chain,
     make,
-    past_ratios,
     save,
 )
 from tests.pipeline.fixed_pool import fixed_pool
@@ -76,7 +75,7 @@ def test_a_forecast_file_holds_totals_and_ranges_for_each_live_pool() -> None:
     live = [fixed_pool(k, 24_282, 40, "A") for k in (3, 4)]
     rows = run([*old, *live], range(24_290, 24_310))
     best = dict.fromkeys(("cash", "defaults", "net_losses"), "last_three_months")
-    content = make([*old, *live], past_ratios(rows), best, DAYS[0])
+    content = make([*old, *live], rows, best, DAYS[0])
     assert content["first_month"] == "2026-12"
     assert [pool["cik"] for pool in content["pools"]] == [3, 4]
     pool = content["pools"][0]

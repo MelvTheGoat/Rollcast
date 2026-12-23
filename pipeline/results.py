@@ -14,7 +14,7 @@ import polars as pl
 
 from pipeline.backtest import HORIZONS, errors, load_histories, on_the_same_windows
 from pipeline.pool_history import TARGETS, History, month_date
-from pipeline.track_record import ALL_SIZES, RANGE, SIZES, past_ratios, size_group
+from pipeline.ranges import RANGE, SIZES, with_past_errors
 
 RELEASES = "https://github.com/MelvTheGoat/Rollcast/releases"
 COMMAND = "uv run python -m pipeline.results --data work/cars --tests work/learn/tests.parquet"
@@ -34,42 +34,6 @@ SCORES = (
     (740, 999, "740 and more"),
 )
 Table = list[list[str]]
-
-
-def with_past_errors(rows: pl.DataFrame) -> pl.DataFrame:
-    """Correct each forecast with the errors that were known at the time, and give its range.
-
-    If a method was usually 5% too low, its next forecast is raised by 5%. Every method gets the
-    same treatment.
-    """
-    made = pl.col("made")
-    keys = ["method", "target", "horizon"]
-    ends = ["low", "middle", "high"]
-    parts = []
-    by_year = rows.with_columns(year=made // 12).partition_by("year", as_dict=True)
-    for (year,), mine in by_year.items():
-        first = int(str(year)) * 12
-        # A result is known two months after the last month of its window.
-        ratios = past_ratios(rows.filter(made + pl.col("horizon") + 1 < first)).drop("windows")
-        defaults = mine.filter(pl.col("target") == "defaults").select(
-            "cik", "made", "method", "horizon", group=size_group(pl.col("forecast"))
-        )
-        every = ratios.filter(pl.col("group") == ALL_SIZES).drop("group")
-        raw = pl.col("forecast")
-        parts.append(
-            mine.join(defaults, on=["cik", "made", "method", "horizon"], how="left")
-            .join(ratios, on=[*keys, "group"], how="left")
-            .join(every, on=keys, how="left", suffix="_all")
-            .with_columns(pl.coalesce(name, f"{name}_all").alias(name) for name in ends)
-            .with_columns(
-                raw=raw,
-                forecast=raw * pl.col("middle").fill_null(1.0),
-                low=raw * pl.col("low"),
-                high=raw * pl.col("high"),
-            )
-            .drop("group", "middle", *(f"{name}_all" for name in ends))
-        )
-    return pl.concat(parts)
 
 
 def coverage(ranges: pl.DataFrame, *by: str) -> pl.DataFrame:
@@ -238,10 +202,15 @@ def write(data: Path, tests: Path, scores: Path | None, models: Path | None) -> 
     parts += [
         "## Does the range hold the result?",
         f"Each forecast has a range that should hold the result {RANGE:.0%} of the time. The range "
-        "comes from the size of past errors that were known when the forecast was made. This is "
-        "the "
-        "share of results that really fell inside.",
+        "comes from the size of past errors that were known when the forecast was made. If older "
+        "ranges held too few results, the new ones are made wider. This is the share of results "
+        "that really fell inside.",
         _coverage_table(inside, best),
+        "The same by year in which the forecast was made, 12 months ahead:",
+        _coverage_by_year(coverage(rows, "year"), best),
+        "A range from past errors cannot know about a kind of year that has never happened. In "
+        "2020 and 2021 there were only a few years of filings to learn from, and then came the "
+        "pandemic, help from the state and high car prices.",
         "## Without the correction",
         "The same errors, if past errors are not used to correct the forecasts.",
         *(f"**{TITLES[target]}**\n\n{main_table(raw, target, order)}" for target in TARGETS),
@@ -313,6 +282,17 @@ def _coverage_table(inside: pl.DataFrame, best: dict[str, str]) -> str:
             ]
         )
     return markdown(["Forecast", "1 month", "3 months", "6 months", "12 months"], rows)
+
+
+def _coverage_by_year(inside: pl.DataFrame, best: dict[str, str]) -> str:
+    year = inside.filter(pl.col("horizon") == HORIZONS[-1])
+    years = year["year"].unique().sort().to_list()
+    rows = []
+    for target in TARGETS:
+        mine = year.filter((pl.col("target") == target) & (pl.col("method") == best[target]))
+        values = dict(mine.select("year", "inside").iter_rows())
+        rows.append([TITLES[target], *(_percent(values.get(y)) for y in years)])
+    return markdown(["Forecast", *map(str, years)], rows)
 
 
 def _score_part(rows: pl.DataFrame, path: Path, shown: list[str]) -> list[str]:

@@ -303,84 +303,84 @@
    "method": "last_three_months",
    "target": "cash",
    "horizon": 1,
-   "inside": 79.0,
+   "inside": 85.3,
    "windows": 12038
   },
   {
    "method": "last_three_months",
    "target": "cash",
    "horizon": 3,
-   "inside": 78.6,
+   "inside": 84.4,
    "windows": 11132
   },
   {
    "method": "last_three_months",
    "target": "cash",
    "horizon": 6,
-   "inside": 74.4,
+   "inside": 84.7,
    "windows": 9223
   },
   {
    "method": "last_three_months",
    "target": "cash",
    "horizon": 12,
-   "inside": 68.6,
+   "inside": 79.2,
    "windows": 7034
   },
   {
    "method": "last_three_months",
    "target": "defaults",
    "horizon": 1,
-   "inside": 81.6,
+   "inside": 83.7,
    "windows": 12038
   },
   {
    "method": "last_three_months",
    "target": "defaults",
    "horizon": 3,
-   "inside": 81.7,
+   "inside": 87.7,
    "windows": 11132
   },
   {
    "method": "last_three_months",
    "target": "defaults",
    "horizon": 6,
-   "inside": 82.6,
+   "inside": 86.2,
    "windows": 9223
   },
   {
    "method": "last_three_months",
    "target": "defaults",
    "horizon": 12,
-   "inside": 78.8,
+   "inside": 81.8,
    "windows": 7034
   },
   {
    "method": "last_three_months",
    "target": "net_losses",
    "horizon": 1,
-   "inside": 74.0,
+   "inside": 77.5,
    "windows": 10898
   },
   {
    "method": "last_three_months",
    "target": "net_losses",
    "horizon": 3,
-   "inside": 69.4,
+   "inside": 81.4,
    "windows": 9691
   },
   {
    "method": "last_three_months",
    "target": "net_losses",
    "horizon": 6,
-   "inside": 65.9,
+   "inside": 74.0,
    "windows": 7699
   },
   {
    "method": "last_three_months",
    "target": "net_losses",
    "horizon": 12,
-   "inside": 60.0,
+   "inside": 67.7,
    "windows": 5615
   }
  ],

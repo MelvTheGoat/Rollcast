@@ -15,17 +15,16 @@ from typing import Any
 
 import numpy as np
 import polars as pl
+from numpy.typing import NDArray
 
 from pipeline.backtest import HORIZONS, LONGEST, SMALL_POOL, left_over, load_histories
 from pipeline.baselines import Snapshot
 from pipeline.pool_history import TARGETS, History, month_date, month_number
+from pipeline.ranges import ALL_SIZES, KEYS, RANGE, SIZES, for_today
 
 FOLDER = Path("track-record/forecasts")
 START = "0" * 64
 OLDEST_DATA = 3  # months. A pool with older data than this has probably ended
-RANGE = 0.8  # the real value should be inside the range 80% of the time
-ALL_SIZES = -1  # used when a size has no results yet
-SIZES = (30.0, 300.0)  # expected defaults that split small, middle and large
 
 
 def fingerprint(path: Path) -> str:
@@ -49,38 +48,23 @@ def changed_in_history(folder: Path) -> list[str]:
     return sorted({line for line in done.stdout.splitlines() if line.endswith(".json")})
 
 
-def size_group(defaults: pl.Expr) -> pl.Expr:
-    return pl.when(defaults < SIZES[0]).then(0).when(defaults < SIZES[1]).then(1).otherwise(2)
-
-
-def past_ratios(rows: pl.DataFrame) -> pl.DataFrame:
-    """What results were for each 1 forecast: the middle one, and the range that holds 80%."""
-    defaults = rows.filter(pl.col("target") == "defaults").select(
-        "cik", "made", "method", "horizon", group=size_group(pl.col("forecast"))
-    )
-    joined = rows.join(defaults, on=["cik", "made", "method", "horizon"])
-    ratio = pl.col("actual") / pl.col("forecast")
-    every = joined.with_columns(group=pl.lit(ALL_SIZES, pl.Int32))
-    return (
-        pl.concat([joined, every])
-        .filter(pl.col("forecast") > 0)
-        .group_by("method", "target", "horizon", "group")
-        .agg(
-            ratio.quantile((1 - RANGE) / 2).alias("low"),
-            ratio.median().alias("middle"),
-            ratio.quantile((1 + RANGE) / 2).alias("high"),
-            pl.len().alias("windows"),
-        )
-    )
-
-
 def make(
-    histories: list[History], ratios: pl.DataFrame, best: dict[str, str], day: dt.date
+    histories: list[History],
+    tests: pl.DataFrame,
+    best: dict[str, str],
+    day: dt.date,
+    model: dict[int, dict[str, NDArray[np.float64]]] | None = None,
 ) -> dict[str, Any]:
-    """Forecasts for each live pool, from the month of this day on."""
+    """Forecasts for each live pool, from the month of this day on.
+
+    "tests" are the forecasts for past months with their results. "model" holds what the model
+    says for each pool, for each target and month.
+    """
     first = month_number(day)
     snapshot = Snapshot(histories, first - 1)
     # Old results can be used only if they were known, and all of ours are from the past.
+    ratios, factors = for_today(tests)
+    wider = {tuple(row[:3]): row[3] for row in factors.select(*KEYS, "factor").iter_rows()}
     spread = {
         (row["method"], row["target"], row["horizon"], row["group"]): row
         for row in ratios.to_dicts()
@@ -98,6 +82,8 @@ def make(
         if skip > OLDEST_DATA or left_over(pool) < SMALL_POOL:
             continue
         forecasts = snapshot.forecasts(pool, skip, LONGEST)
+        if model and pool.cik in model:
+            forecasts["model"] = model[pool.cik]
         if not forecasts:
             continue
         entry: dict[str, Any] = {
@@ -108,18 +94,28 @@ def make(
         }
         for target in TARGETS:
             method = best[target] if best[target] in forecasts else "average_moves"
-            centred, ranges = {}, []
+            centred: dict[str, list[float]] = {}
+            ranges: list[list[float] | None] = []
             for name, found in forecasts.items():
                 sums, defaults = np.cumsum(found[target]), np.cumsum(found["defaults"])
                 values = []
                 for horizon in HORIZONS:
                     ratio = past(name, target, horizon, float(defaults[horizon - 1]))
                     raw = float(sums[horizon - 1])
-                    values.append(_short(raw * ratio["middle"]))
-                    if name == method:
-                        known = ratio["low"] is not None
-                        ends = [_short(raw * ratio[end]) for end in ("low", "high") if known]
-                        ranges.append(ends or None)
+                    middle = raw * ratio["middle"]
+                    values.append(_short(middle))
+                    if name != method:
+                        continue
+                    if ratio["low"] is None:
+                        ranges.append(None)
+                        continue
+                    factor = wider.get((name, target, horizon), 1.0)
+                    low, high = (
+                        middle + factor * (raw * ratio[end] - middle) for end in ("low", "high")
+                    )
+                    if target != "net_losses":
+                        low = max(low, 0.0)
+                    ranges.append([_short(low), _short(high)])
                 centred[name] = values
             entry[target] = {
                 "method": method,
@@ -179,9 +175,9 @@ def main() -> int:
             print(f"::error::{problem}")
         return 1 if problems else 0
     best = json.loads(options.results.read_text())["best"]
-    ratios = past_ratios(pl.read_parquet(options.backtest))
+    tests = pl.read_parquet(options.backtest)
     day = dt.datetime.now(dt.UTC).date()
-    content = make(load_histories(options.data), ratios, best, day)
+    content = make(load_histories(options.data), tests, best, day)
     path = save(content, FOLDER, day)
     print(f"{path}: {len(content['pools'])} pools, fingerprint {fingerprint(path)}")
     return 0

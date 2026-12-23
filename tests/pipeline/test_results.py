@@ -4,7 +4,8 @@ import numpy as np
 import polars as pl
 import pytest
 
-from pipeline.results import coverage, markdown, pick_best, split_table, with_past_errors
+from pipeline.ranges import range_factors, widened, with_past_errors
+from pipeline.results import coverage, markdown, pick_best, split_table
 
 START = 2020 * 12
 
@@ -69,3 +70,38 @@ def test_a_method_that_is_always_too_low_is_corrected() -> None:
     later = found.filter(pl.col("made") >= START + 12)
     assert later["forecast"].mean() == pytest.approx(200, rel=0.03)
     assert later["raw"].unique().to_list() == [100]
+
+
+def test_ranges_that_were_too_narrow_before_are_made_wider() -> None:
+    # Each year the errors double, so the ranges from the years before are too narrow.
+    years = [
+        _rows(1, {"model": 0.05 * 2**k}).with_columns(pl.col("made") + 12 * k) for k in range(5)
+    ]
+    found = with_past_errors(pl.concat(years))
+    last = found.filter(pl.col("year") == 2024, pl.col("target") == "cash")
+    width = (last["high"] - last["low"]).mean()
+    step_one = with_past_errors(years[0].vstack(years[1].with_columns(pl.col("made"))))
+    first = step_one.filter(pl.col("year") == 2021, pl.col("target") == "cash")
+    assert width > 3 * (first["high"] - first["low"]).mean()  # type: ignore[operator]
+
+
+def test_wider_ranges_never_give_negative_cash_or_defaults() -> None:
+    rows = pl.DataFrame(
+        {
+            "method": ["model"] * 3,
+            "target": ["cash", "defaults", "net_losses"],
+            "horizon": [1] * 3,
+            "forecast": [100.0] * 3,
+            "low": [40.0] * 3,
+            "high": [150.0] * 3,
+        }
+    )
+    factors = rows.select("method", "target", "horizon", factor=pl.lit(2.0))
+    found = widened(rows, factors)
+    assert found["low"].to_list() == [0, 0, -20]
+    assert found["high"].to_list() == [200] * 3
+
+
+def test_too_few_results_do_not_change_the_range() -> None:
+    rows = with_past_errors(_rows(2, {"model": 0.2}, pools=5))
+    assert range_factors(rows).height == 0

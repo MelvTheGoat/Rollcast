@@ -33,8 +33,7 @@ It is made to work in any country and any currency.
 | Car loan data | Done: 503 pools and 30 million loans. [Details](docs/car-loan-data.md) |
 | Public forecasts | First ones saved on 23 December 2026. [Track record](docs/track-record.md) |
 | Trained models | In work. The car loan model that comes with the tool learned from 24 pools only |
-| Command line | Done |
-| Local API, Docker and MCP server | Next |
+| Command line, local API, Docker and MCP server | Done. [Run it yourself](docs/run-it-yourself.md) |
 | Pages for the track record, monitoring | Not started |
 
 ## Try it today
@@ -64,7 +63,9 @@ uv run rollcast check web/public/samples/sample-car-loans.csv
 uv run rollcast forecast web/public/samples/sample-car-loans.csv
 ```
 
-There are also `provision`, `backtest` and `report`. Add `--json` for other programs, and `--help` to see everything. To use your own file, change the path. [The loan file](docs/loan-file.md) says which columns you need. A forecast needs at least three months of history.
+There are also `provision`, `backtest`, `explain` and `report`. Add `--json` for other programs, and `--help` to see everything. To use your own file, change the path. [The loan file](docs/loan-file.md) says which columns you need. With three or more months of history the forecast learns from your own loans. With less, it comes from a built-in model alone.
+
+It also runs as a [local API, in Docker, or as a tool for an AI assistant](docs/run-it-yourself.md).
 
 ## Results
 
@@ -92,6 +93,7 @@ make
 
 - [How it works](docs/how-it-works.md): from the loan file to the totals
 - [The loan file](docs/loan-file.md): columns, checks and sample files
+- [Run it yourself](docs/run-it-yourself.md): commands, local API, Docker and MCP server
 - [Settings](docs/settings.md): what you can change
 - [Result format](docs/result-format.md): what comes out
 - [Privacy](docs/privacy.md): why your file stays on your computer, and how to check

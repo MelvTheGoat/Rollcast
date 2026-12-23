@@ -98,6 +98,10 @@ Data with one row for each loan, not only totals.
 
 The share of the balance that is lost after a default, once recoveries are counted.
 
+## MCP server
+
+A small program that gives an AI assistant tools to work with. MCP is short for Model Context Protocol, a public standard.
+
 ## Monthly snapshot
 
 A copy of the loan list as it was at the end of one month.

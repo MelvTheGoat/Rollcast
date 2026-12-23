@@ -63,6 +63,27 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv run python -m pipeline.track_record check
 
+  docker:
+    name: Docker image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t rollcast .
+      - name: Make a forecast with no network and no right to write
+        run: >
+          docker run --rm --network none --read-only -v "$PWD/web/public/samples:/data:ro"
+          rollcast forecast sample-personal-loans.csv
+      - name: Ask the API
+        run: |
+          docker run -d --name api -p 8765:8765 -e ROLLCAST_TOKEN=test rollcast
+          curl -sSf --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:8765/health
+          curl -sSf -H "Authorization: Bearer test" -o /dev/null \
+            --data-binary @web/public/samples/sample-personal-loans.csv \
+            "http://127.0.0.1:8765/forecast?name=book.csv"
+
   match:
     name: Both engines agree
     runs-on: ubuntu-24.04
@@ -82,7 +103,7 @@ jobs:
   site:
     name: Put the site online
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [python, web, match, security, track-record]
+    needs: [python, web, match, docker, security, track-record]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: github-pages

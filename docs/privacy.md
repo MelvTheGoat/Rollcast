@@ -32,7 +32,7 @@ The rules are in [`web/tools/site.ts`](../web/tools/site.ts).
 - The company that hosts the site can see that your browser asked for the page, as with any website. It sees no loan data.
 - A browser extension can read any page you open. Use a browser profile without extensions if that worries you.
 - The files you download hold loan data. Keep them as safe as the loan file.
-- If your rules do not allow a website at all, run Rollcast on your own machine. The README shows how.
+- If your rules do not allow a website at all, [run Rollcast on your own machine](run-it-yourself.md).
 
 ## Leave out what is not needed
 

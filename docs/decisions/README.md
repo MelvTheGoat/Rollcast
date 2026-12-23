@@ -17,3 +17,4 @@ Each record says what was decided, why, and what it costs us. A record is not ch
 13. [Start from a built-in model](0013-start-from-a-built-in-model.md)
 14. [Ship the models as a small file of trees](0014-a-small-file-of-trees.md)
 15. [Train with XGBoost](0015-train-with-xgboost.md)
+16. [The local API and MCP server use no extra packages](0016-local-api-without-packages.md)

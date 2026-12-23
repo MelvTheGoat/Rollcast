@@ -78,9 +78,9 @@ def pool() -> Pool:
 
 
 def test_each_loan_ends_for_the_right_reason(pool: Pool) -> None:
-    ends = pool.months.filter(pl.col("end").is_not_null()).sort("loan", "month")
+    ends = pool.months.filter(pl.col("left").is_not_null()).sort("loan", "month")
     names = ["BACK", "BAD", "EMPTY", "GOOD", "LATER", "QUIET"]
-    found = {names[row["loan"]]: (row["month"], row["end"]) for row in ends.to_dicts()}
+    found = {names[row["loan"]]: (row["month"], row["left"]) for row in ends.to_dicts()}
     assert found == {
         "BACK": (MONTHS[1], REMOVED),
         "BAD": (MONTHS[1], DEFAULT),
@@ -116,6 +116,18 @@ def test_the_lenders_loan_ids_are_not_kept(pool: Pool) -> None:
     for table in (pool.facts, pool.months, pool.totals, pool.moves):
         assert "id" not in table.columns
     assert pool.facts["loan"].to_list() == [0, 1, 2, 3, 4, 5]
+
+
+def test_the_facts_hold_the_day_the_loan_should_end() -> None:
+    jan, feb, *_ = MONTHS
+    due = dt.date(2027, 5, 1)
+    tables = [
+        loans(jan, open_loan("A", 1000, 100, end=due)),
+        loans(feb, open_loan("A", 900, 900, end=due, ended=1.0)),
+    ]
+    pool = clean_pool([filing(k, table) for k, table in enumerate(tables)])
+    assert pool.facts["end"].to_list() == [due]
+    assert pool.months["left"].to_list() == [None, PAID]
 
 
 def test_the_open_loans_are_counted_by_status(pool: Pool) -> None:

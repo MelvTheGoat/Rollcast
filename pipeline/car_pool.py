@@ -191,7 +191,7 @@ def _find_ends(rows: pl.DataFrame, notes: dict[str, int | float | list[str]]) ->
         .when(gone)
         .then(GONE)
     )
-    return rows.with_columns(end=reason.cast(pl.Int8), after=after.fill_null(False))
+    return rows.with_columns(left=reason.cast(pl.Int8), after=after.fill_null(False))
 
 
 def _facts(rows: pl.DataFrame) -> pl.DataFrame:
@@ -234,7 +234,7 @@ def _months(rows: pl.DataFrame, known: pl.DataFrame) -> pl.DataFrame:
         pl.col("extended").clip(0, 99).cast(pl.Int8),
         pl.col("repossessed"),
         pl.when("has_changed").then(pl.col("changed").is_not_null()).alias("changed"),
-        "end",
+        "left",
     )
     return months.sort("loan", "month")
 
@@ -262,11 +262,11 @@ def _totals(rows: pl.DataFrame, known: pl.DataFrame) -> pl.DataFrame:
                 for name, value in (("loans", pl.lit(1)), ("balance", pl.col("balance")))
                 for place in range(5)
             ),
-            (pl.col("end") == DEFAULT).sum().alias("defaults"),
-            (pl.col("end") == PAID).sum().alias("paid_off"),
-            (pl.col("end") == REMOVED).sum().alias("removed"),
-            (pl.col("end") == GONE).sum().alias("gone"),
-            pl.col("balance").filter(pl.col("end") == GONE).sum().alias("gone_balance"),
+            (pl.col("left") == DEFAULT).sum().alias("defaults"),
+            (pl.col("left") == PAID).sum().alias("paid_off"),
+            (pl.col("left") == REMOVED).sum().alias("removed"),
+            (pl.col("left") == GONE).sum().alias("gone"),
+            pl.col("balance").filter(pl.col("left") == GONE).sum().alias("gone_balance"),
             (pl.col("opening").fill_null(0) - pl.col("balance_before"))
             .abs()
             .sum()
@@ -302,11 +302,11 @@ def status() -> pl.Expr:
     """
     late = pl.col("days_late")
     return (
-        pl.when(pl.col("end") == DEFAULT)
+        pl.when(pl.col("left") == DEFAULT)
         .then(5)
-        .when(pl.col("end") == PAID)
+        .when(pl.col("left") == PAID)
         .then(6)
-        .when(pl.col("end") == REMOVED)
+        .when(pl.col("left") == REMOVED)
         .then(None)
         .when(pl.col("balance") > 0)
         .then(pl.min_horizontal(late // 30, 4))
@@ -329,7 +329,7 @@ def _moves(months: pl.DataFrame) -> pl.DataFrame:
         & (pl.col("month_before") == pl.col("month").dt.offset_by("-1mo"))
     )
     # A loan that is missing the month after was paid off, unless it was already very late.
-    gone = rows.filter((pl.col("end") == GONE) & (pl.col("month") < last)).with_columns(
+    gone = rows.filter((pl.col("left") == GONE) & (pl.col("month") < last)).with_columns(
         month=pl.col("month").dt.offset_by("1mo"),
         before=pl.col("status"),
         owed=pl.col("balance"),

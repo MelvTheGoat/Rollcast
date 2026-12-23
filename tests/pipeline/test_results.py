@@ -4,7 +4,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from pipeline.results import coverage, known_ranges, markdown, pick_best, split_table
+from pipeline.results import coverage, markdown, pick_best, split_table, with_past_errors
 
 START = 2020 * 12
 
@@ -29,8 +29,9 @@ def test_the_method_with_the_smallest_error_is_best() -> None:
 
 
 def test_ranges_hold_about_80_percent_and_skip_the_first_year() -> None:
-    ranges = known_ranges(_rows(4, {"model": 0.2}))
-    assert ranges["made"].min() == START + 12
+    ranges = with_past_errors(_rows(4, {"model": 0.2}))
+    known = ranges.filter(pl.col("low").is_not_null())
+    assert known["made"].min() == START + 12
     assert coverage(ranges)["inside"].to_list() == pytest.approx([80, 80, 80], abs=5)
 
 
@@ -45,7 +46,7 @@ def test_a_range_never_uses_a_result_that_was_not_known_yet() -> None:
     keys = ["cik", "made", "target"]
     second_year = pl.col("made").is_between(START + 12, START + 23)
     first, second = (
-        known_ranges(table).filter(second_year).sort(keys).select("low", "high")
+        with_past_errors(table).filter(second_year).sort(keys).select("forecast", "low", "high")
         for table in (rows, changed)
     )
     assert first.equals(second)
@@ -59,3 +60,12 @@ def test_tables_mark_the_best_number() -> None:
     assert line[3].strip().startswith("**")
     assert not line[4].strip().startswith("**")
     assert markdown(["A", "B"], [["1", "2"]]) == "| A | B |\n| --- | ---: |\n| 1 | 2 |"
+
+
+def test_a_method_that_is_always_too_low_is_corrected() -> None:
+    rows = _rows(3, {"model": 0.05}).with_columns(actual=pl.col("actual") * 2)
+    found = with_past_errors(rows)
+    assert found.filter(pl.col("made") < START + 12)["forecast"].to_list()[0] == 100
+    later = found.filter(pl.col("made") >= START + 12)
+    assert later["forecast"].mean() == pytest.approx(200, rel=0.03)
+    assert later["raw"].unique().to_list() == [100]

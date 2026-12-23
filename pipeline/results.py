@@ -36,34 +36,39 @@ SCORES = (
 Table = list[list[str]]
 
 
-def known_ranges(rows: pl.DataFrame) -> pl.DataFrame:
-    """For each window, the range that could have been given with results known at the time."""
+def with_past_errors(rows: pl.DataFrame) -> pl.DataFrame:
+    """Correct each forecast with the errors that were known at the time, and give its range.
+
+    If a method was usually 5% too low, its next forecast is raised by 5%. Every method gets the
+    same treatment.
+    """
     made = pl.col("made")
+    keys = ["method", "target", "horizon"]
+    ends = ["low", "middle", "high"]
     parts = []
-    for (year,), mine in (
-        rows.with_columns(year=made // 12).partition_by("year", as_dict=True).items()
-    ):
+    by_year = rows.with_columns(year=made // 12).partition_by("year", as_dict=True)
+    for (year,), mine in by_year.items():
         first = int(str(year)) * 12
         # A result is known two months after the last month of its window.
-        before = rows.filter(made + pl.col("horizon") + 1 < first)
-        if not before.height:
-            continue
-        ratios = past_ratios(before)
+        ratios = past_ratios(rows.filter(made + pl.col("horizon") + 1 < first)).drop("windows")
         defaults = mine.filter(pl.col("target") == "defaults").select(
             "cik", "made", "method", "horizon", group=size_group(pl.col("forecast"))
         )
-        keys = ["method", "target", "horizon"]
-        every = ratios.filter(pl.col("group") == ALL_SIZES).drop("group", "windows")
-        joined = (
+        every = ratios.filter(pl.col("group") == ALL_SIZES).drop("group")
+        raw = pl.col("forecast")
+        parts.append(
             mine.join(defaults, on=["cik", "made", "method", "horizon"], how="left")
-            .join(ratios.drop("windows"), on=[*keys, "group"], how="left")
+            .join(ratios, on=[*keys, "group"], how="left")
             .join(every, on=keys, how="left", suffix="_all")
+            .with_columns(pl.coalesce(name, f"{name}_all").alias(name) for name in ends)
             .with_columns(
-                low=pl.col("forecast") * pl.coalesce("low", "low_all"),
-                high=pl.col("forecast") * pl.coalesce("high", "high_all"),
+                raw=raw,
+                forecast=raw * pl.col("middle").fill_null(1.0),
+                low=raw * pl.col("low"),
+                high=raw * pl.col("high"),
             )
+            .drop("group", "middle", *(f"{name}_all" for name in ends))
         )
-        parts.append(joined.drop("low_all", "high_all", "group"))
     return pl.concat(parts)
 
 
@@ -106,7 +111,7 @@ def _bold_if_best(values: dict[str, float], method: str) -> str:
 
 
 def _millions(value: float) -> str:
-    return f"{value / 1e6:,.0f}"
+    return f"{value / 1e6:,.1f}"
 
 
 def main_table(found: pl.DataFrame, target: str, methods: list[str]) -> str:
@@ -122,7 +127,10 @@ def main_table(found: pl.DataFrame, target: str, methods: list[str]) -> str:
             line.append(f"**{text}**" if value == here["error_percent"].min() else text)
         year = mine.filter((pl.col("method") == method) & (pl.col("horizon") == 12))
         unit = _millions if target != "defaults" else lambda v: f"{v:,.0f}"
-        line += [unit(year["error"].item()), f"{year['bias_percent'].item():+.1f}%"]
+        line += [
+            unit(year["error"].item() / year["windows"].item()),
+            f"{year['bias_percent'].item():+.1f}%",
+        ]
         rows.append(line)
     amount = "loans" if target == "defaults" else "USD million"
     return markdown(
@@ -132,7 +140,7 @@ def main_table(found: pl.DataFrame, target: str, methods: list[str]) -> str:
             "3 months",
             "6 months",
             "12 months",
-            f"Error at 12 months, {amount}",
+            f"Average error of a forecast at 12 months, {amount}",
             "Too high or low at 12 months",
         ],
         rows,
@@ -189,7 +197,7 @@ def balances_when_made(histories: list[History], rows: pl.DataFrame) -> pl.DataF
 
 
 def write(data: Path, tests: Path, scores: Path | None, models: Path | None) -> None:
-    rows = on_the_same_windows(pl.read_parquet(tests)).with_columns(year=pl.col("made") // 12)
+    rows = with_past_errors(on_the_same_windows(pl.read_parquet(tests)))
     histories = load_histories(data)
     lenders = pl.DataFrame(
         [(h.cik, h.lender) for h in histories], schema=["cik", "lender"], orient="row"
@@ -201,8 +209,8 @@ def write(data: Path, tests: Path, scores: Path | None, models: Path | None) -> 
     simple = "average_moves"
     mine = "model" if "model" in order else best["net_losses"]
     shown = [mine, simple] if mine != simple else [simple, "last_three_months"]
-    ranges = known_ranges(rows)
-    inside = coverage(ranges)
+    inside = coverage(rows)
+    raw = errors(rows.with_columns(forecast=pl.col("raw")))
     gain = provision_gain(rows, balances_when_made(histories, rows), mine, simple)
     pools, windows = rows["cik"].n_unique(), rows.select("cik", "made").unique().height
     months = rows["made"].to_list()
@@ -219,6 +227,9 @@ def write(data: Path, tests: Path, scores: Path | None, models: Path | None) -> 
         "total. A gap counts in full, whether the forecast was too high or too low. Smaller is "
         "better. The best method is in bold. [How the simple methods "
         "work](models.md#simple-methods).",
+        "If a method was usually too low or too high in the past, its forecast is corrected by "
+        "that share. Only results that were known at the time are used, and every method gets this "
+        "correction. The numbers without it are further down.",
         "## Errors",
     ]
     for target in TARGETS:
@@ -231,6 +242,9 @@ def write(data: Path, tests: Path, scores: Path | None, models: Path | None) -> 
         "the "
         "share of results that really fell inside.",
         _coverage_table(inside, best),
+        "## Without the correction",
+        "The same errors, if past errors are not used to correct the forecasts.",
+        *(f"**{TITLES[target]}**\n\n{main_table(raw, target, order)}" for target in TARGETS),
         "## By year",
         "Six months ahead. The year is the one in which the forecast was made.",
         split_table(rows, "year", "Year", shown, 6, lambda y: str(y)),
@@ -280,9 +294,9 @@ def _money_text(gain: dict[str, float], mine: str, simple: str) -> str:
     word = "closer to" if closer >= 0 else "further from"
     return (
         "The money that fails and does not come back in the next 12 months is the core of a "
-        f"provision. For each 100 million USD of loans, the forecast of the {NAMES[mine]} was "
-        f"{gain['best']:,.0f} USD away from the real loss on average. The method "
-        f'"{NAMES[simple]}" was {gain["simple"]:,.0f} USD away. So our number was '
+        f"provision. For each 100 million USD of loans, the forecast from the {_inside(mine)} "
+        f"method was {gain['best']:,.0f} USD away from the real loss on average. With the "
+        f"{_inside(simple)} method it was {gain['simple']:,.0f} USD away. So the first one was "
         f"{abs(closer):,.0f} USD {word} the real loss."
     )
 

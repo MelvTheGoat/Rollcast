@@ -54,7 +54,7 @@ def size_group(defaults: pl.Expr) -> pl.Expr:
 
 
 def past_ratios(rows: pl.DataFrame) -> pl.DataFrame:
-    """How far results were from forecasts: the middle 80% of actual divided by forecast."""
+    """What results were for each 1 forecast: the middle one, and the range that holds 80%."""
     defaults = rows.filter(pl.col("target") == "defaults").select(
         "cik", "made", "method", "horizon", group=size_group(pl.col("forecast"))
     )
@@ -67,6 +67,7 @@ def past_ratios(rows: pl.DataFrame) -> pl.DataFrame:
         .group_by("method", "target", "horizon", "group")
         .agg(
             ratio.quantile((1 - RANGE) / 2).alias("low"),
+            ratio.median().alias("middle"),
             ratio.quantile((1 + RANGE) / 2).alias("high"),
             pl.len().alias("windows"),
         )
@@ -81,9 +82,16 @@ def make(
     snapshot = Snapshot(histories, first - 1)
     # Old results can be used only if they were known, and all of ours are from the past.
     spread = {
-        (row["method"], row["target"], row["horizon"], row["group"]): (row["low"], row["high"])
+        (row["method"], row["target"], row["horizon"], row["group"]): row
         for row in ratios.to_dicts()
     }
+    unknown = {"low": None, "middle": 1.0, "high": None}
+
+    def past(method: str, target: str, horizon: int, defaults: float) -> dict[str, Any]:
+        group = sum(defaults >= size for size in SIZES)
+        everyone = spread.get((method, target, horizon, ALL_SIZES), unknown)
+        return spread.get((method, target, horizon, group), everyone)
+
     pools = []
     for pool in sorted(snapshot.pools, key=lambda p: p.cik):
         skip = first - pool.last - 1
@@ -100,29 +108,24 @@ def make(
         }
         for target in TARGETS:
             method = best[target] if best[target] in forecasts else "average_moves"
-            sums = np.cumsum(forecasts[method][target])
-            defaults = np.cumsum(forecasts[method]["defaults"])
-            ranges: list[list[float] | None] = []
-            for horizon in HORIZONS:
-                group = sum(defaults[horizon - 1] >= size for size in SIZES)
-                low, high = spread.get(
-                    (method, target, horizon, group),
-                    spread.get((method, target, horizon, ALL_SIZES), (None, None)),
-                )
-                middle = float(sums[horizon - 1])
-                if low is None or high is None:
-                    ranges.append(None)
-                else:
-                    ranges.append([_short(middle * low), _short(middle * high)])
+            centred, ranges = {}, []
+            for name, found in forecasts.items():
+                sums, defaults = np.cumsum(found[target]), np.cumsum(found["defaults"])
+                values = []
+                for horizon in HORIZONS:
+                    ratio = past(name, target, horizon, float(defaults[horizon - 1]))
+                    raw = float(sums[horizon - 1])
+                    values.append(_short(raw * ratio["middle"]))
+                    if name == method:
+                        known = ratio["low"] is not None
+                        ends = [_short(raw * ratio[end]) for end in ("low", "high") if known]
+                        ranges.append(ends or None)
+                centred[name] = values
             entry[target] = {
                 "method": method,
-                "forecast": [_short(float(sums[h - 1])) for h in HORIZONS],
+                "forecast": centred[method],
                 "range": ranges,
-                "other_methods": {
-                    name: [_short(float(np.cumsum(found[target])[h - 1])) for h in HORIZONS]
-                    for name, found in forecasts.items()
-                    if name != method
-                },
+                "other_methods": {name: v for name, v in centred.items() if name != method},
             }
         pools.append(entry)
     return {"first_month": f"{month_date(first):%Y-%m}", "pools": pools}

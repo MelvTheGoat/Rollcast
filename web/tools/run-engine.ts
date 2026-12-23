@@ -42,7 +42,7 @@ async function run(path: string, name: string): Promise<unknown> {
       loans: checked.loans && listLoans(checked.loans),
     };
     try {
-      return { ...found, result: makeForecast(checked) };
+      return { ...found, result: await makeForecast(checked) };
     } catch (error) {
       return { ...found, error: (error as Error).message };
     }

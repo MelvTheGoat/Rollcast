@@ -2,7 +2,7 @@
 
 A free tool that forecasts loan defaults, losses and collections cash from a loan file.
 
-**Status: being built.** The forecast works from Python. The website is not ready yet. The table below shows what works.
+**Status: being built.** The lender tool works in the browser with your own loan history. There are no trained models or public forecasts yet. The table below shows what works.
 
 ## What it will do
 
@@ -29,12 +29,28 @@ It is made to work in any country and any currency.
 | Loan file format, checks and sample files | Done, in Python |
 | Forecast engine in Python | Done, using your own loan history |
 | Forecast engine in the browser | Done, tested against the Python engine |
-| Lender tool on the website | Next |
-| Car loan data and public forecasts | Not started |
+| Lender tool, all seven steps in the browser | Done, using your own loan history |
+| Car loan data and public forecasts | Next |
 | Trained models | Not started |
 | Command line, local API, Docker and MCP server | Not started |
 
 ## Try it today
+
+### In the browser
+
+You need Node 22.18 or later. This builds the site and opens it on your own computer:
+
+```bash
+git clone https://github.com/MelvTheGoat/Rollcast
+cd Rollcast/web
+npm ci
+npm run build
+npm run preview
+```
+
+Open the address it prints. Drop in a loan file, or pick one of the three samples. Your file [stays on your computer](docs/privacy.md).
+
+### From Python
 
 You need [uv](https://docs.astral.sh/uv/). This reads a sample file, checks it, and prints the cash and net loss expected each month:
 
@@ -90,6 +106,7 @@ make
 - [The loan file](docs/loan-file.md): columns, checks and sample files
 - [Settings](docs/settings.md): what you can change
 - [Result format](docs/result-format.md): what comes out
+- [Privacy](docs/privacy.md): why your file stays on your computer, and how to check
 - [Glossary](docs/glossary.md): finance and model words in plain English
 - [Data](docs/data.md): sources, terms and checks
 - [Other tools](docs/alternatives.md): a fair comparison

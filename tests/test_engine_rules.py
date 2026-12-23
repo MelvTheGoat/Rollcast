@@ -7,7 +7,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from rollcast.economy import change_early_payoff, get_worse, scenario_moves
-from rollcast.moves import OPEN, Numbers, keep_order, planned_payments
+from rollcast.moves import OPEN, Numbers, SameForAll, keep_order, planned_payments
 from rollcast.project import Book, project
 from rollcast.provision import expected_loss
 from rollcast.settings import default_settings
@@ -42,6 +42,11 @@ def _book(rows: list[tuple[float, float, float, int, int]]) -> Book:
     return Book(balance, rate, balance * share, left, status)
 
 
+def _loss(book: Any, moves: SameForAll, stage: int) -> Any:
+    stages = np.full(len(book.balance), stage)
+    return expected_loss(book, moves, PAYMENTS, CURVE, SETTINGS, stages)
+
+
 def _scenario(**changes: float) -> Any:
     return {
         "unemployment_change": 0.0,
@@ -64,7 +69,7 @@ def test_chances_always_add_up_to_one(raw: Any, push: float, change: float) -> N
 @given(tables, loans)
 def test_balances_and_cash_always_add_up(raw: Any, rows: Any) -> None:
     book = _book(rows)
-    totals = project(book, [_table(raw)] * 24, PAYMENTS)
+    totals = project(book, SameForAll([_table(raw)] * 24), PAYMENTS)
     before = float(book.balance.sum())
     for t in range(24):
         after = before - totals.principal[t] - totals.defaults[t]
@@ -82,8 +87,8 @@ def test_a_worse_economy_never_lowers_losses(raw: Any, rows: Any, one: float, tw
         scenario = _scenario(unemployment_change=points)
         moves = scenario_moves(chance, np.ones(OPEN), scenario, SETTINGS, 30)
         totals = project(book, moves, PAYMENTS)
-        loss = expected_loss(book, moves, PAYMENTS, CURVE, SETTINGS)
-        results.append((np.cumsum(totals.defaults), loss.lifetime, loss.early))
+        early, lifetime = (_loss(book, moves, stage) for stage in (1, 2))
+        results.append((np.cumsum(totals.defaults), lifetime, early))
     slack = 1e-6 * float(book.balance.sum())
     for mild, bad in zip(*results, strict=True):
         assert (bad >= mild - slack).all()
@@ -93,9 +98,9 @@ def test_a_worse_economy_never_lowers_losses(raw: Any, rows: Any, one: float, tw
 @given(tables, loans)
 def test_the_first_year_never_costs_more_than_the_whole_life(raw: Any, rows: Any) -> None:
     book = _book(rows)
-    loss = expected_loss(book, [_table(raw)] * 40, PAYMENTS, CURVE, SETTINGS)
-    assert (loss.early <= loss.lifetime * (1 + 1e-9) + 1e-9).all()
-    assert (loss.lifetime <= book.balance * (1 + 1e-9)).all()
+    early, lifetime = (_loss(book, SameForAll([_table(raw)] * 40), stage) for stage in (1, 2))
+    assert (early <= lifetime * (1 + 1e-9) + 1e-9).all()
+    assert (lifetime <= book.balance * (1 + 1e-9)).all()
 
 
 @QUICK

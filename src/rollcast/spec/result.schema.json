@@ -204,7 +204,8 @@
         "statuses",
         "chance",
         "seen",
-        "own_weight"
+        "own_weight",
+        "built_in"
       ],
       "properties": {
         "statuses": {
@@ -260,6 +261,13 @@
           "description": "How much weight the user's own loans have. 1 means only their own.",
           "minimum": 0,
           "maximum": 1
+        },
+        "built_in": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The built-in model that was mixed with the user's own loans. Empty if none was used."
         }
       },
       "description": "How loans move between statuses in one step."

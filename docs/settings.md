@@ -22,6 +22,7 @@ A settings file only needs the lines you want to change. For example:
 | `gone_default_days` | A loan that leaves the file with no mark counts as a default if it was this many days late or more when last seen. Otherwise it counts as paid off. | 1 to 1080 | `90` | `30` |
 | `range` | How often the real value should fall inside the range. 0.8 means 8 times in 10. | 0.5 to 0.99 | `0.8` | `0.8` |
 | `typed_moves` | Your own chances to move, one row for each open status, in the order on time, the four late bands. The columns are the same five, then default, then paid off. Each row adds up to 1. Empty means learn them from the file. | any | empty | empty |
+| `built_in_model` | The model that fills in what your own history cannot show. car_loans learned from US car loans, and small_business from US small business loans. auto picks the one that fits the loan types in the file, or car_loans if neither does. none uses only your own loans. Your own table of moves takes its place. It works with monthly steps only. | `auto`, `car_loans`, `small_business`, `none` | `auto` | `none` |
 | `unemployment_effect` | How much defaults rise for each extra point of unemployment. 0.15 means about 15%. | 0 to 1 | `0.15` | `0.15` |
 | `recovery.share` | Share of the balance at default that comes back later. Empty means learn it from the file. | 0 to 1 | empty | empty |
 | `recovery.steps` | Steps over which the money comes back. Empty means learn it from the file. | 1 to 120 | empty | empty |

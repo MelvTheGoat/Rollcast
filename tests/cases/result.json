@@ -62,7 +62,8 @@
         "recovery_change": 0,
         "early_payoff_change": 0
       }
-    ]
+    ],
+    "built_in_model": "none"
   },
   "moves": {
     "statuses": [
@@ -204,7 +205,8 @@
         0
       ]
     ],
-    "own_weight": 0
+    "own_weight": 0,
+    "built_in": null
   },
   "scenarios": [
     {

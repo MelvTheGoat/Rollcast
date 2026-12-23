@@ -3,6 +3,8 @@
 A table of moves has one row for each open status and one column for each status after one step.
 """
 
+from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -20,6 +22,32 @@ STEPS_IN_YEAR = {"month": 12.0, "week": 365.25 / 7}
 STEP_DAYS = {"month": 30, "week": 7}
 
 
+class Moving(ABC):
+    """The chances to move at each step of a forecast. Step 1 is the first after today."""
+
+    @property
+    @abstractmethod
+    def steps(self) -> int: ...
+
+    @abstractmethod
+    def at(self, number: int, here: NDArray[np.int64] | None = None) -> Numbers:
+        """One table for all loans, or one for each loan. `here` picks loans by their place."""
+
+
+@dataclass(frozen=True)
+class SameForAll(Moving):
+    """Every loan follows the same table of moves."""
+
+    tables: Sequence[Numbers]
+
+    @property
+    def steps(self) -> int:
+        return len(self.tables)
+
+    def at(self, number: int, here: NDArray[np.int64] | None = None) -> Numbers:
+        return self.tables[number - 1]
+
+
 @dataclass(frozen=True)
 class Moves:
     """What was learned. "chance" is 5 by 7, "payments" is 5 by 6 (no column for paid off)."""
@@ -27,6 +55,7 @@ class Moves:
     chance: Numbers
     payments: Numbers
     seen: NDArray[np.int64]
+    counted: Numbers
     own_weight: float
     weights: Numbers
     by_step: list[Numbers]
@@ -38,7 +67,7 @@ def status_numbers(column: str = "status") -> pl.Expr:
     return pl.col(column).replace_strict(order, default=None, return_dtype=pl.Int64)
 
 
-def _is_last_payment(a_year: float) -> pl.Expr:
+def is_last_payment(a_year: float) -> pl.Expr:
     """True if the loan was due to end anyway, so paying it off is not an early payoff."""
     due = pl.col("balance") * (1 + pl.col("interest_rate") / a_year)
     return (pl.col("steps_left") <= 1) | (due <= 1.01 * pl.col("scheduled_payment"))
@@ -51,7 +80,9 @@ def _table(rows: pl.DataFrame, target: str, size: int) -> NDArray[np.int64]:
     return counts
 
 
-def learn_moves(loans: pl.DataFrame, settings: Settings) -> Moves:
+def learn_moves(
+    loans: pl.DataFrame, settings: Settings, built_in_payments: Numbers | None = None
+) -> Moves:
     """Count the moves in the history and mix them with a starting table."""
     engine = spec.load("engine")
     a_year = STEPS_IN_YEAR[settings["time_step"]]
@@ -61,7 +92,7 @@ def learn_moves(loans: pl.DataFrame, settings: Settings) -> Moves:
     seen = _table(rows, "to", 7)
     rows = rows.filter(pl.col("from") < OPEN).with_columns(
         # A loan that ends as planned was on time. It is not an early payoff.
-        pl.when((pl.col("to") == PAID_OFF) & _is_last_payment(a_year))
+        pl.when((pl.col("to") == PAID_OFF) & is_last_payment(a_year))
         .then(0)
         .otherwise("to")
         .alias("counted")
@@ -79,8 +110,9 @@ def learn_moves(loans: pl.DataFrame, settings: Settings) -> Moves:
     ]
     return Moves(
         chance=keep_order(chance, weights),
-        payments=_learn_payments(rows, settings, a_year),
+        payments=_learn_payments(rows, settings, a_year, built_in_payments),
         seen=seen,
+        counted=totals,
         own_weight=float(totals.sum() / weights.sum()),
         weights=weights,
         by_step=by_step,
@@ -137,9 +169,11 @@ def planned_payments(settings: Settings) -> Numbers:
     return payments
 
 
-def _learn_payments(rows: pl.DataFrame, settings: Settings, a_year: float) -> Numbers:
+def _learn_payments(
+    rows: pl.DataFrame, settings: Settings, a_year: float, built_in: Numbers | None
+) -> Numbers:
     """Compare what was paid with what was due, for each kind of move."""
-    planned = planned_payments(settings)
+    planned = planned_payments(settings) if built_in is None else built_in
     due = pl.col("scheduled_payment")
     if rows["amount_paid"].is_not_null().any():
         # The payment for a move sits on the row after it.
@@ -149,7 +183,7 @@ def _learn_payments(rows: pl.DataFrame, settings: Settings, a_year: float) -> Nu
         paid, against = pl.col("balance") - pl.col("next_balance"), due - interest
     usable = rows.filter(
         (pl.col("to") < PAID_OFF)
-        & ~_is_last_payment(a_year)
+        & ~is_last_payment(a_year)
         & paid.is_not_null()
         & (against > 0)
         & ((pl.col("to") != DEFAULT) | (rows["amount_paid"].is_not_null().any()))

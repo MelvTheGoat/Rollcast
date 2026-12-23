@@ -1,25 +1,15 @@
 """Work out how much money to set aside for losses, under IFRS 9 or CECL."""
 
-from collections.abc import Sequence
-from dataclasses import dataclass
-
 import numpy as np
 
 from rollcast import spec
-from rollcast.moves import DEFAULT, OPEN, STEPS_IN_YEAR, Numbers
+from rollcast.moves import DEFAULT, OPEN, STEPS_IN_YEAR, Moving, Numbers
 from rollcast.project import Book, State, advance
 from rollcast.recovery import OldDefaults
 from rollcast.settings import Settings
 
 SWEEP = 6
-
-
-@dataclass(frozen=True)
-class LoanLoss:
-    """Expected loss of each open loan. "early" counts only loans that fail soon."""
-
-    lifetime: Numbers
-    early: Numbers
+SMALL = 1e-7  # a loan has ended when less than this share of it is left
 
 
 def stages(days_late: Numbers, settings: Settings) -> Numbers:
@@ -59,36 +49,42 @@ def lost_share(curve: Numbers, rate: Numbers, discount: bool) -> Numbers:
 
 def expected_loss(
     book: Book,
-    tables: Sequence[Numbers],
+    moving: Moving,
     payments: Numbers,
     curve: Numbers,
     settings: Settings,
-) -> LoanLoss:
-    """The loss of each open loan: over its life, and from failing in the next 12 months.
+    stage: Numbers,
+) -> Numbers:
+    """The expected loss of each open loan.
+
+    A loan in stage 1 counts the loss from failing in the next 12 months. All others count the loss
+    over their whole life.
 
     A loan fails when it reaches the stage 3 line. The loss is counted in full even if the default
-    itself comes later than 12 months from now. The loss over the whole life is that loss plus the
-    loss from loans that only fail after the first year.
+    itself comes later than 12 months from now.
     """
     size = len(book.balance)
     discount = settings["provision"]["discount"] == "loan_rate"
     a_year = round(STEPS_IN_YEAR[settings["time_step"]])
     line = failed_from(settings)
     lost = lost_share(curve, book.rate, discount)
-    later, early = np.zeros(size), np.zeros(size)
+    loss = np.zeros(size)
+    short = stage == 1
     healthy = State.start(book)
     failing = State(np.zeros((size, OPEN)), np.zeros((size, OPEN)))
     here = np.arange(size)
-    small = 1e-9 * book.balance
-    for number, chance in enumerate(tables, start=1):
+    small = SMALL * book.balance
+    for number in range(1, moving.steps + 1):
+        chance = moving.at(number, here)
         today = (1 + book.rate) ** -number if discount else np.ones(len(here))
         failing, step = advance(book, failing, chance, payments, number)
-        early[here] += step.defaults * today
+        loss[here] += step.defaults * today
+        if number == a_year + 1:
+            healthy.chance[short[here]] = 0.0
+            healthy.balance[short[here]] = 0.0
         healthy, step = advance(book, healthy, chance, payments, number)
-        if number > a_year:
-            later[here] += step.defaults * today
-        else:
-            early[here] += step.defaults * today
+        loss[here] += step.defaults * today
+        if number <= a_year:
             for name in ("chance", "balance"):
                 moved, left = getattr(failing, name), getattr(healthy, name)
                 moved[:, line:] += left[:, line:]
@@ -100,7 +96,7 @@ def expected_loss(
             healthy, failing = healthy.only(going), failing.only(going)
             if not len(here):
                 break
-    return LoanLoss((early + later) * lost, early * lost)
+    return loss * lost
 
 
 def old_default_loss(old: OldDefaults, curve: Numbers, discount: bool) -> float:

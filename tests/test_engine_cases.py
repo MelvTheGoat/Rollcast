@@ -9,16 +9,17 @@ import numpy as np
 import pytest
 
 from rollcast.economy import unemployment_path
-from rollcast.forecast import make_backtest, percent, step_dates
+from rollcast.forecast import make_backtest, step_dates
 from rollcast.loans import check_loans
 from rollcast.mapping import guess_mapping
-from rollcast.moves import add_next_values, keep_order, learn_moves, planned_payments
+from rollcast.moves import SameForAll, add_next_values, keep_order, learn_moves, planned_payments
 from rollcast.project import Book, project
 from rollcast.provision import expected_loss, old_default_loss
 from rollcast.ranges import random_numbers
 from rollcast.reader import read_table
 from rollcast.recovery import OldDefaults, recoveries
 from rollcast.settings import default_settings, merge_settings
+from rollcast.values import percent
 
 CASES = json.loads(Path("tests/cases/engine.json").read_text(encoding="utf-8"))
 
@@ -50,8 +51,8 @@ def _close(value: Any) -> Any:
 
 @_each("projection")
 def test_projection(case: Any) -> None:
-    tables = [_array(case["chance"])] * case["steps"]
-    totals = project(_book(case["loans"]), tables, _array(case["payments"]))
+    moving = SameForAll([_array(case["chance"])] * case["steps"])
+    totals = project(_book(case["loans"]), moving, _array(case["payments"]))
     for name, expected in case["expected"].items():
         assert getattr(totals, name) == _close(expected), name
 
@@ -65,12 +66,17 @@ def test_recoveries(case: Any) -> None:
 @_each("expected_loss")
 def test_expected_loss(case: Any) -> None:
     settings = merge_settings({"provision": {"discount": case["discount"]}})
-    tables = [_array(case["chance"])] * case["steps"]
-    loss = expected_loss(
-        _book([case["loan"]]), tables, _array(case["payments"]), _array(case["curve"]), settings
-    )
-    assert loss.lifetime.tolist() == _close([case["lifetime"]])
-    assert loss.early.tolist() == _close([case["early"]])
+    moving = SameForAll([_array(case["chance"])] * case["steps"])
+    for stage, expected in ((1, case["early"]), (2, case["lifetime"])):
+        loss = expected_loss(
+            _book([case["loan"]]),
+            moving,
+            _array(case["payments"]),
+            _array(case["curve"]),
+            settings,
+            np.array([stage]),
+        )
+        assert loss.tolist() == _close([expected])
 
 
 @_each("old_default_loss")

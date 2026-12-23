@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "smallest_effect": 0.1,
+  "reasons": [
+    {
+      "id": "late_before",
+      "facts": ["worst_3", "worst_12", "late_months_12"],
+      "shown": "late_months_12",
+      "kind": "number",
+      "text": "It was late in {value} of the last {months_known} months."
+    },
+    {
+      "id": "paid",
+      "facts": ["paid_share_3"],
+      "shown": "paid_share_3",
+      "kind": "share",
+      "text": "In the last three months it paid {value} of what was due. The middle loan paid {middle}."
+    },
+    {
+      "id": "score",
+      "facts": ["score"],
+      "shown": "score",
+      "kind": "number",
+      "text": "Its credit score is {value}. The middle loan has {middle}."
+    },
+    {
+      "id": "rate",
+      "facts": ["rate"],
+      "shown": "rate",
+      "kind": "share",
+      "text": "Its interest rate is {value} a year. The middle loan has {middle}."
+    },
+    {
+      "id": "loan_to_value",
+      "facts": ["loan_to_value"],
+      "shown": "loan_to_value",
+      "kind": "share",
+      "text": "The loan was {value} of the value of what was bought. The middle loan was {middle}."
+    },
+    {
+      "id": "still_owed",
+      "facts": ["balance_share"],
+      "shown": "balance_share",
+      "kind": "share",
+      "text": "It still owes {value} of the first amount. The middle loan owes {middle}."
+    },
+    {
+      "id": "put_off",
+      "facts": ["extended_12"],
+      "shown": "extended_12",
+      "kind": "number",
+      "text": "Payments put off in the last 12 months: {value}. The middle loan has {middle}."
+    }
+  ]
+}

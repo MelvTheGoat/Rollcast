@@ -3,6 +3,8 @@
 Each reader returns the value, or nothing when the cell is empty or cannot be read.
 """
 
+import math
+
 import polars as pl
 
 EMPTY = ("", "-", "--", "n/a", "na", "#n/a", "null", "none", "nan", "nil", "?", ".")
@@ -99,3 +101,14 @@ def days_late(text: pl.Expr, decimal_mark: str = ".") -> pl.Expr:
         low.str.extract(r"^>\s*(\d+)", 1).cast(pl.Float64, strict=False) + 1,
         low.str.extract(r"^(<)", 1).is_not_null().replace_strict({True: 1.0}, default=None),
     )
+
+
+def percent(share: float, places: int = 0) -> str:
+    """Write a share as a percent. Halves go up, the same as in the browser."""
+    scale = 10**places
+    return f"{math.floor(share * 100 * scale + 0.5) / scale:.{places}f}%"
+
+
+def whole(value: float) -> str:
+    """Write a number without decimals. Halves go up, the same as in the browser."""
+    return str(math.floor(value + 0.5))

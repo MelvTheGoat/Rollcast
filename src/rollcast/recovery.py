@@ -76,13 +76,18 @@ def money_after_default(loans: pl.DataFrame, events: pl.DataFrame) -> pl.DataFra
     )
 
 
-def learn_recovery(loans: pl.DataFrame, settings: Settings) -> Recovery:
-    """Use the typed share if there is one. If not, learn the curve from the file."""
+def learn_recovery(
+    loans: pl.DataFrame, settings: Settings, built_in: Numbers | None = None
+) -> Recovery:
+    """Use the typed share if there is one. If not, learn the curve from the file.
+
+    With a built-in curve, the two are mixed: 30 defaults in the file weigh as much as the curve.
+    """
     engine = spec.load("engine")
     in_month = STEPS_IN_YEAR[settings["time_step"]] / 12
     typed = settings["recovery"]
     events = default_events(loans).filter("seen_to_fail")
-    curve = np.zeros(1)
+    curve = np.zeros(1) if built_in is None else built_in
     known = loans["recovered_amount"].is_not_null().any() or bool(
         loans.filter(pl.col("status") == "default")["amount_paid"].is_not_null().any()
     )
@@ -90,13 +95,16 @@ def learn_recovery(loans: pl.DataFrame, settings: Settings) -> Recovery:
     if events.height and known and isinstance(last, int):
         money = money_after_default(loans, events)
         by_age = dict(money.group_by("age").agg(pl.col("money").sum()).iter_rows())
-        shares = []
+        shares, usual = [], [] if built_in is None else built_in.tolist()
+        weight = 0 if built_in is None else engine["few_defaults"]
         for age in range(round(engine["recovery_months"] * in_month) + 1):
             watched = events.filter(pl.col("period") <= last - age)
             if watched.height < min(5, events.height) or watched["lost"].sum() <= 0:
                 break
-            shares.append(by_age.get(age, 0.0) / float(watched["lost"].sum()))
-        curve = np.array(shares or [0.0])
+            found = by_age.get(age, 0.0) / float(watched["lost"].sum())
+            start = usual[age] if age < len(usual) else 0.0
+            shares.append((found * watched.height + start * weight) / (watched.height + weight))
+        curve = np.array([*shares, *usual[len(shares) :]] or [0.0])
         curve = curve / max(1.0, float(curve.sum()))
     learned = typed["share"] is None and known and events.height > 0
     if typed["share"] is not None or typed["steps"] is not None:

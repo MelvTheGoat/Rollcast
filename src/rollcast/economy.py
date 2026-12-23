@@ -5,7 +5,7 @@ import math
 import numpy as np
 
 from rollcast import spec
-from rollcast.moves import OPEN, PAID_OFF, STEPS_IN_YEAR, Numbers, keep_order
+from rollcast.moves import OPEN, PAID_OFF, STEPS_IN_YEAR, Numbers, SameForAll, keep_order
 from rollcast.settings import Settings
 
 
@@ -75,14 +75,19 @@ def change_early_payoff(chance: Numbers, change: float) -> Numbers:
 
 def scenario_moves(
     chance: Numbers, weights: Numbers, scenario: Settings, settings: Settings, steps: int
-) -> list[Numbers]:
+) -> SameForAll:
     """One table of moves for each step of a scenario."""
-    time_step = settings["time_step"]
     start = change_early_payoff(chance, scenario["early_payoff_change"])
-    push = push_for_one_point(chance, settings["unemployment_effect"], time_step)
-    path = unemployment_path(scenario["unemployment_change"], steps, time_step)
     made: dict[float, Numbers] = {}
-    for points in path.tolist():
-        if points not in made:
-            made[points] = keep_order(get_worse(start, push * points), weights)
-    return [made[points] for points in path.tolist()]
+    pushes = scenario_pushes(chance, scenario, settings, steps).tolist()
+    for push in pushes:
+        if push not in made:
+            made[push] = keep_order(get_worse(start, push), weights)
+    return SameForAll([made[push] for push in pushes])
+
+
+def scenario_pushes(chance: Numbers, scenario: Settings, settings: Settings, steps: int) -> Numbers:
+    """What the economy adds to the log of the odds of getting worse, at each step."""
+    time_step = settings["time_step"]
+    push = push_for_one_point(chance, settings["unemployment_effect"], time_step)
+    return push * unemployment_path(scenario["unemployment_change"], steps, time_step)

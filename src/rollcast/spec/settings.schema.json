@@ -13,6 +13,7 @@
     "gone_default_days",
     "range",
     "typed_moves",
+    "built_in_model",
     "unemployment_effect",
     "recovery",
     "provision",
@@ -94,6 +95,16 @@
           "maximum": 1
         }
       }
+    },
+    "built_in_model": {
+      "type": "string",
+      "description": "The model that fills in what your own history cannot show. car_loans learned from US car loans, and small_business from US small business loans. auto picks the one that fits the loan types in the file, or car_loans if neither does. none uses only your own loans. Your own table of moves takes its place. It works with monthly steps only.",
+      "enum": [
+        "auto",
+        "car_loans",
+        "small_business",
+        "none"
+      ]
     },
     "unemployment_effect": {
       "type": "number",

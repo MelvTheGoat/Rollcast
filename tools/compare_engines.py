@@ -53,6 +53,7 @@ def make_book(rng: random.Random, weekly: bool) -> list[Row]:
         for n in range(steps)
     ]
     worse = rng.choice([0.03, 0.1, 0.25])
+    kinds = rng.choice([["car", "home"], ["small business loan", "car"], ["Term Loan (SME)"]])
     rows = []
     for number in range(count):
         rate = rng.choice([0, 0.05, 0.12, 0.3, 0.9])
@@ -62,6 +63,8 @@ def make_book(rng: random.Random, weekly: bool) -> list[Row]:
         end = days[0] + timedelta(days=round(left * (7 if weekly else 30.44)))
         late = 0
         started = days[0] - timedelta(days=rng.randint(0, 900))
+        first_amount, score = round(balance * rng.uniform(1, 2), 2), rng.randint(300, 850)
+        value = round(first_amount * rng.uniform(0.6, 2), 2)
         for day in days[rng.choice([0, 0, 0, 1, 3]) :]:
             row = {
                 "Loan ID": f"L{number:03}",
@@ -72,11 +75,15 @@ def make_book(rng: random.Random, weekly: bool) -> list[Row]:
                 "Scheduled Payment": round(pay, 2),
                 "End Date": end,
                 "Start Date": started,
-                "Product": rng.choice(["car", "home"]) if number % 3 else "car",
+                "Product": rng.choice(kinds) if number % 3 else kinds[0],
                 "Status": "Active",
                 "Amount Paid": 0.0,
                 "Charged Off Amount": 0.0,
                 "Recovered Amount": 0.0,
+                "Original Amount": first_amount,
+                "Credit Score": score,
+                "Collateral Value": value,
+                "Payments Extended": rng.choice([0, 0, 0, 1]),
             }
             rows.append(row)
             draw = rng.random()
@@ -117,6 +124,10 @@ def make_messy(rng: random.Random, rows: list[Row]) -> list[Row]:
         "Amount Paid": ["", "12"],
         "Charged Off Amount": ["", "100"],
         "Recovered Amount": ["", "-5", "20"],
+        "Original Amount": ["", "0"],
+        "Credit Score": ["", "290", "0", "700"],
+        "Collateral Value": ["", "0"],
+        "Payments Extended": ["", "2"],
     }
     result = []
     for row in rows:
@@ -144,6 +155,8 @@ def make_settings(rng: random.Random, weekly: bool) -> Settings | None:
             "stage_3_days": rng.choice([45, 60, 90]),
         }
     if rng.random() < 0.3:
+        changes["built_in_model"] = rng.choice(["none", "car_loans", "small_business"])
+    if rng.random() < 0.3:
         changes["steps"] = rng.choice([1, 7, 36])
     if rng.random() < 0.3:
         changes["unemployment_effect"] = rng.choice([0, 0.05, 0.4])
@@ -157,6 +170,7 @@ def write_book(folder: Path, name: str, rng: random.Random) -> None:
         rows = make_messy(rng, rows)
     names = list(rows[0]) if rows else ["Loan ID", "Balance"]
     optional = ["Start Date", "Product", "Status", "Amount Paid", "Recovered Amount"]
+    optional += ["Original Amount", "Credit Score", "Collateral Value", "Payments Extended"]
     names = [n for n in names if n not in optional or rng.random() < 0.8]
     if rng.random() < 0.05:
         names.remove("Balance")

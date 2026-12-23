@@ -101,8 +101,9 @@ def test_one_file_with_no_history_needs_typed_moves() -> None:
     table = _one_snapshot()
     date = dt.date(2024, 1, 31)
     mapping = guess_mapping(table).mapping
+    alone = merge_settings({"built_in_model": "none"})
     with pytest.raises(ForecastError, match="type in your own chances"):
-        make_forecast(check_loans(table, mapping, report_date=date))
+        make_forecast(check_loans(table, mapping, alone, report_date=date))
     typed = merge_settings({"typed_moves": MOVES, "recovery": {"share": 0.3, "steps": 6}})
     result = make_forecast(check_loans(table, mapping, typed, report_date=date))
     assert result_problems(json.loads(json.dumps(result))) == []
@@ -110,6 +111,19 @@ def test_one_file_with_no_history_needs_typed_moves() -> None:
     assert result["moves"]["chance"][:5] == [pytest.approx(row) for row in MOVES]
     assert result["scenarios"][0]["steps"][0]["cash"]["low"] is None
     assert any("not been tested on your loans" in text for text in result["warnings"])
+
+
+def test_one_file_with_no_history_can_use_the_built_in_model() -> None:
+    table = _one_snapshot()
+    date = dt.date(2024, 1, 31)
+    result = make_forecast(check_loans(table, guess_mapping(table).mapping, report_date=date))
+    assert result_problems(json.loads(json.dumps(result))) == []
+    assert result["moves"]["own_weight"] == 0
+    assert result["moves"]["built_in"] == "car_loans"
+    warnings = " ".join(result["warnings"])
+    assert "uses only the built-in model" in warnings
+    assert "not been tested on your loans" in warnings
+    assert "If your loans are of another kind" in warnings
 
 
 def test_a_stopped_file_gives_a_clear_error() -> None:

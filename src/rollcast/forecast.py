@@ -1,34 +1,46 @@
 """Make a full forecast from checked loans: cash, losses, provision and late loans."""
 
 import datetime as dt
-import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
 import polars as pl
 
 from rollcast import __version__, spec
-from rollcast.economy import scenario_moves
+from rollcast.built_in import (
+    BuiltIn,
+    LoanMoves,
+    choose,
+    fit,
+    is_same_kind,
+    loan_facts,
+)
+from rollcast.economy import scenario_moves, scenario_pushes
 from rollcast.loans import CheckedLoans
 from rollcast.moves import (
     DEFAULT,
     OPEN,
     STEPS_IN_YEAR,
     Moves,
+    Moving,
     Numbers,
     add_next_values,
+    is_last_payment,
     learn_moves,
     status_numbers,
 )
 from rollcast.project import Book, Totals, project
 from rollcast.provision import expected_loss, lifetime_steps, old_default_loss, stages
 from rollcast.ranges import Range, past_range
+from rollcast.reasons import causes
 from rollcast.recovery import OldDefaults, Recovery, learn_recovery, old_defaults, recoveries
 from rollcast.result import Result
 from rollcast.settings import Settings, status_labels
+from rollcast.values import percent, whole
 
 HIDDEN = 3
+REASONS = 3  # shown for each late loan
 
 
 class ForecastError(ValueError):
@@ -44,6 +56,9 @@ class Learned:
     moves: Moves
     recovery: Recovery
     old: OldDefaults
+    built_in: BuiltIn | None = None
+    by_loan: LoanMoves | None = None
+    facts: pl.DataFrame | None = None
 
 
 def learn(loans: pl.DataFrame, settings: Settings) -> Learned:
@@ -62,13 +77,50 @@ def learn(loans: pl.DataFrame, settings: Settings) -> Learned:
         values("steps_left"),
         values("place"),
     )
+    model = choose(settings, open_loans) if open_loans.height else None
+    rows = add_next_values(loans)
+    by_loan, facts, curve = None, None, None
+    if model is None:
+        moves = learn_moves(rows, settings)
+    else:
+        steps = max(settings["steps"], lifetime_steps(book, settings))
+        moves, by_loan, facts = learn_with_model(model, rows, open_loans, settings, steps)
+        same = is_same_kind(model, open_loans) and len(model.recovery) > 0
+        curve = model.recovery if same else None
     return Learned(
         open_loans,
         book,
-        learn_moves(add_next_values(loans), settings),
-        learn_recovery(loans, settings),
+        moves,
+        learn_recovery(loans, settings, curve),
         old_defaults(loans, a_year),
+        model,
+        by_loan,
+        facts,
     )
+
+
+def learn_with_model(
+    model: BuiltIn, rows: pl.DataFrame, open_loans: pl.DataFrame, settings: Settings, steps: int
+) -> tuple[Moves, LoanMoves, pl.DataFrame]:
+    """Fit the built-in model to the moves in the file. Also return the facts it used."""
+    engine = spec.load("engine")
+    own = learn_moves(rows, settings, model.payments)
+    facts = loan_facts(rows).with_columns(status_numbers("next_status").alias("to"))
+    today = facts.filter(
+        (pl.col("period") == 0) & pl.col("loan_id").is_in(open_loans["loan_id"].implode())
+    )
+    moved = facts.filter(
+        (pl.col("period") >= -engine["built_in_months"])
+        & (pl.col("place") < OPEN)
+        & pl.col("to").is_not_null()
+        & ~is_last_payment(STEPS_IN_YEAR["month"])
+    )
+    by_loan = fit(model, today, moved, steps)
+    weights = own.counted + engine["built_in_weight"]
+    chance = by_loan.average(today["place"].to_numpy())
+    own_weight = float(own.counted.sum() / weights.sum())
+    moves = replace(own, chance=chance, weights=weights, own_weight=own_weight)
+    return moves, by_loan, today
 
 
 def make_forecast(checked: CheckedLoans) -> Result:
@@ -76,7 +128,7 @@ def make_forecast(checked: CheckedLoans) -> Result:
     loans, settings = checked.loans, checked.settings
     if loans is None or checked.report_date is None:
         raise ForecastError("The loan file has a problem that must be fixed first.")
-    if checked.snapshots < 3 and settings["typed_moves"] is None:
+    if checked.snapshots < 3 and settings["typed_moves"] is None and not choose(settings, loans):
         raise ForecastError(
             "The file has fewer than three snapshots, so there is nothing to learn from. "
             "Add more history, or type in your own chances to move."
@@ -112,6 +164,7 @@ def make_forecast(checked: CheckedLoans) -> Result:
             "chance": [*learned.moves.chance.tolist(), *np.eye(7)[OPEN:].tolist()],
             "seen": learned.moves.seen.tolist(),
             "own_weight": learned.moves.own_weight,
+            "built_in": learned.built_in.id if learned.built_in else None,
         },
         "scenarios": [
             {"id": s["id"], "steps": _steps(learned, s, settings, dates, likely)}
@@ -132,13 +185,22 @@ def step_dates(start: dt.date, steps: int, time_step: str) -> list[dt.date]:
     return [dt.date(m // 12, m % 12 + 1, 1) - dt.timedelta(days=1) for m in months]
 
 
+def moving_under(learned: Learned, scenario: Settings, settings: Settings, steps: int) -> Moving:
+    """The moves at each step of a scenario, for each loan if there is a built-in model."""
+    moves = learned.moves
+    if learned.by_loan is None:
+        return scenario_moves(moves.chance, moves.weights, scenario, settings, steps)
+    pushes = scenario_pushes(moves.chance, scenario, settings, steps)
+    return learned.by_loan.in_economy(pushes, scenario["early_payoff_change"])
+
+
 def run_scenario(
     learned: Learned, scenario: Settings, settings: Settings, steps: int
 ) -> tuple[Totals, list[float]]:
     """Project the book under one scenario. Return the totals and the recoveries."""
     moves = learned.moves
-    tables = scenario_moves(moves.chance, moves.weights, scenario, settings, steps)
-    totals = project(learned.book, tables, moves.payments)
+    moving = moving_under(learned, scenario, settings, steps)
+    totals = project(learned.book, moving, moves.payments)
     curve = scenario_curve(learned.recovery.curve, scenario)
     return totals, recoveries(curve, totals.defaults, learned.old)
 
@@ -196,10 +258,9 @@ def _provision(learned: Learned, settings: Settings) -> dict[str, Any]:
     steps = lifetime_steps(book, settings)
     loss, by_scenario, old_total = np.zeros(len(days)), [], 0.0
     for scenario in settings["scenarios"]:
-        tables = scenario_moves(moves.chance, moves.weights, scenario, settings, steps)
+        moving = moving_under(learned, scenario, settings, steps)
         curve = scenario_curve(learned.recovery.curve, scenario)
-        each = expected_loss(book, tables, moves.payments, curve, settings)
-        mine = np.where(stage == 1, each.early, each.lifetime)
+        mine = expected_loss(book, moving, moves.payments, curve, settings, stage)
         old = old_default_loss(learned.old, curve, discount)
         by_scenario.append({"id": scenario["id"], "provision": float(mine.sum()) + old})
         loss += scenario["weight"] * mine
@@ -226,12 +287,6 @@ def _provision(learned: Learned, settings: Settings) -> dict[str, Any]:
     }
 
 
-def percent(share: float, places: int = 0) -> str:
-    """Write a share as a percent. Halves go up, the same as in the browser."""
-    scale = 10**places
-    return f"{math.floor(share * 100 * scale + 0.5) / scale:.{places}f}%"
-
-
 def failure_chance(chance: Numbers, steps: int) -> Numbers:
     """The chance that a loan in each open status ever defaults. The last value is default."""
     value = np.zeros(OPEN + 1)
@@ -248,15 +303,24 @@ def _late_loans(learned: Learned, settings: Settings) -> list[dict[str, Any]]:
     # If everything comes back, a tiny rounding error must not decide the order.
     lost = 1 - float(learned.recovery.curve.sum())
     lost = lost if lost > 1e-12 else 0.0
-    late = learned.open_loans.filter(pl.col("place") > 0)
+    places = learned.open_loans["place"].to_list()
+    late_rows = [row for row, place in enumerate(places) if place > 0]
+    late = learned.open_loans[late_rows]
     owed_late = float(late["balance"].sum())
     step = "month" if settings["time_step"] == "month" else "week"
+    found: list[list[str]] = [[] for _ in late_rows]
+    each = None
+    if learned.built_in and learned.by_loan and learned.facts is not None and late_rows:
+        calm = learned.by_loan.in_economy(np.zeros(1), 0.0)
+        each = calm.at(1, np.array(late_rows))
+        found = causes(learned.built_in, learned.by_loan, learned.facts, late_rows)
     result = []
-    for loan_id, days, balance, place in late.select(
-        "loan_id", "days_late", "balance", "place"
-    ).iter_rows():
+    for number, (loan_id, days, balance, place) in enumerate(
+        late.select("loan_id", "days_late", "balance", "place").iter_rows()
+    ):
         worse = slice(place + 1, OPEN + 1)
-        at_risk = balance * lost * float(chance[place, worse] @ fails[worse])
+        mine = chance[place] if each is None else each[number, place]
+        at_risk = balance * lost * float(mine[worse] @ fails[worse])
         falls = float(chance[place, worse].sum())
         result.append(
             {
@@ -265,12 +329,13 @@ def _late_loans(learned: Learned, settings: Settings) -> list[dict[str, Any]]:
                 "balance": balance,
                 "at_risk": at_risk,
                 "reasons": [
-                    f"It is {math.floor(days + 0.5)} days late.",
+                    f"It is {whole(days)} days late.",
+                    *found[number],
                     f"Of loans {labels[spec.statuses()[place]]}, about {percent(falls)} "
                     f"get worse in the next {step}.",
                     f"It holds {percent(balance / owed_late, 1)} "
                     "of all the money owed by late loans.",
-                ],
+                ][:REASONS],
             }
         )
     return sorted(result, key=lambda loan: (-loan["at_risk"], loan["loan_id"]))
@@ -279,24 +344,30 @@ def _late_loans(learned: Learned, settings: Settings) -> list[dict[str, Any]]:
 def _warnings(
     checked: CheckedLoans, learned: Learned, likely: Range | None, backtest_note: str | None
 ) -> list[str]:
-    engine, moves = spec.load("engine"), learned.moves
+    engine, moves, model = spec.load("engine"), learned.moves, learned.built_in
     settings = checked.settings
     labels = status_labels(settings)
     warnings = []
     if checked.snapshots < 3:
-        warnings.append(
-            "This result uses only the chances you typed in. It has not been tested on your loans."
-        )
+        source = f"the built-in model, {model.name}" if model else "the chances you typed in"
+        warnings.append(f"This result uses only {source}. It has not been tested on your loans.")
     else:
-        counted = moves.weights - (
-            engine["typed_weight"] if settings["typed_moves"] else engine["starter_weight"]
-        )
-        few = [labels[spec.statuses()[i]] for i in range(OPEN) if counted[i] < engine["few_moves"]]
+        few = [
+            labels[spec.statuses()[i]]
+            for i in range(OPEN)
+            if moves.counted[i] < engine["few_moves"]
+        ]
         if few:
+            so = "come mostly from the built-in model" if model else "are weak"
             warnings.append(
                 f"Fewer than {engine['few_moves']} moves were seen for these groups, so their "
-                f"chances are weak: {', '.join(few)}."
+                f"chances {so}: {', '.join(few)}."
             )
+    if model and not is_same_kind(model, learned.open_loans):
+        warnings.append(
+            f"The built-in model learned from {model.learned_from}. If your loans are of another "
+            "kind, trust your own history more than the model."
+        )
     typed = settings["recovery"]["share"] is not None
     if not typed and not learned.recovery.learned:
         warnings.append(

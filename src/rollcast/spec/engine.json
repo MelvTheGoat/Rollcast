@@ -62,5 +62,9 @@
   "typed_recovery_months": 12,
   "range_paths": 200,
   "extra_months": 60,
-  "last_step": 600
+  "last_step": 600,
+  "built_in_weight": 40,
+  "built_in_months": 6,
+  "built_in_rows": 15000,
+  "built_in_longest": 96
 }

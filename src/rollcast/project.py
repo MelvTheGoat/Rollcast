@@ -4,13 +4,12 @@ For each loan we keep, for each open status, the chance that the loan is there a
 expected there. One step is then simple arithmetic.
 """
 
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
 from numpy.typing import NDArray
 
-from rollcast.moves import DEFAULT, OPEN, PAID_OFF, Numbers
+from rollcast.moves import DEFAULT, OPEN, PAID_OFF, Moving, Numbers
 
 Mask = NDArray[np.bool_]
 
@@ -77,7 +76,10 @@ class Totals:
 def advance(
     book: Book, state: State, chance: Numbers, payments: Numbers, number: int
 ) -> tuple[State, Step]:
-    """Move every loan by one step. "number" is 1 for the first step after the report date."""
+    """Move every loan by one step. "number" is 1 for the first step after the report date.
+
+    "chance" is one table for all loans, or a list with a table for each loan.
+    """
     size = len(book.balance)
     after = State(np.zeros((size, OPEN)), np.zeros((size, OPEN)))
     principal, interest = np.zeros(size), np.zeros(size)
@@ -87,10 +89,11 @@ def advance(
         if not state.chance[:, i].any():
             continue
         for j in range(7):
-            if chance[i, j] == 0:
+            share = chance[..., i, j]
+            if not share.any():
                 continue
-            part = state.chance[:, i] * chance[i, j]
-            owed = state.balance[:, i] * chance[i, j]
+            part = state.chance[:, i] * share
+            owed = state.balance[:, i] * share
             full_interest = owed * book.rate
             if j == PAID_OFF:
                 principal += owed
@@ -116,11 +119,11 @@ def advance(
     return after, Step(principal, interest, defaults, default_chance)
 
 
-def project(book: Book, tables: Sequence[Numbers], payments: Numbers) -> Totals:
-    """Run the book through one table of moves for each step and add up the money."""
+def project(book: Book, moving: Moving, payments: Numbers) -> Totals:
+    """Run the book through the moves of each step and add up the money."""
     state, totals = State.start(book), Totals()
-    for number, chance in enumerate(tables, start=1):
-        state, step = advance(book, state, chance, payments, number)
+    for number in range(1, moving.steps + 1):
+        state, step = advance(book, state, moving.at(number), payments, number)
         totals.principal.append(float(step.principal.sum()))
         totals.interest.append(float(step.interest.sum()))
         totals.defaults.append(float(step.defaults.sum()))

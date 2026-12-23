@@ -22,19 +22,22 @@ from pipeline.car_pool import clean_pool
 from pipeline.web import Web
 
 AGENT = "rollcast"
+# Without an account the site allows 500 lists in 5 minutes, and there are more than 500 pools.
+LISTING = 1.5  # requests a second
+FILES = 3.0  # requests a second for each pool. The limit is 3,000 files in 5 minutes
 # Raise this when the cleaning changes, so every pool is loaded again.
 VERSION = 6
 PACK: dict[str, Any] = {"compression": "zstd", "compression_level": 9}
 
 
-def copy_web() -> Web:
-    return Web(AGENT, per_second=20)
+def copy_web(per_second: float = FILES) -> Web:
+    return Web(AGENT, per_second)
 
 
 def plan(done: Path | None, parts: int, only: str | None) -> dict[str, Any]:
     """Skip pools that were loaded from the same files with the same version of the cleaning."""
     old = json.loads(done.read_text()) if done and done.exists() else {}
-    pools = [p for p in find_pools(copy_web()) if not only or only.lower() in p.name.lower()]
+    pools = [p for p in find_pools(copy_web(LISTING)) if not only or only.lower() in p.name.lower()]
     due = [p for p in pools if old.get(str(p.cik), {}).get("mark") != f"{VERSION}-{p.mark}"]
     split: list[list[Source]] = [[] for _ in range(parts)]
     for pool in sorted(due, key=lambda p: -p.size):

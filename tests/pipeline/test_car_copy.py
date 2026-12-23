@@ -3,7 +3,8 @@ from pathlib import Path
 import pytest
 
 from pipeline.car_copy import Source, lender_of
-from pipeline.load_cars import VERSION, plan
+from pipeline.load_cars import LISTING, VERSION, plan
+from pipeline.web import seconds_to_wait
 
 
 @pytest.mark.parametrize(
@@ -34,3 +35,14 @@ def test_only_new_and_changed_pools_are_loaded(
     done.write_text(f'{{"3": {{"mark": "{VERSION}-m3"}}, "4": {{"mark": "{VERSION}-old"}}}}')
     parts = plan(done, 2, None)["parts"]
     assert [[pool["cik"] for pool in part] for part in parts] == [[1], [2, 4]]
+
+
+def test_we_wait_as_long_as_a_busy_site_asks() -> None:
+    assert seconds_to_wait({"Retry-After": "30"}) == 30
+    assert seconds_to_wait({"RateLimit": '"api";r=0;t=212'}) == 212
+    assert seconds_to_wait({"RateLimit": '"api";r=0;t=99999'}) == 600
+    assert seconds_to_wait({}) == 0
+
+
+def test_listing_the_pools_stays_below_the_limit() -> None:
+    assert LISTING * 300 < 500

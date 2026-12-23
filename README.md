@@ -28,8 +28,8 @@ It is made to work in any country and any currency.
 | Project setup and checks | Done |
 | Loan file format, checks and sample files | Done, in Python |
 | Forecast engine in Python | Done, using your own loan history |
-| Forecast engine in the browser | Next |
-| Lender tool on the website | Not started |
+| Forecast engine in the browser | Done, tested against the Python engine |
+| Lender tool on the website | Next |
 | Car loan data and public forecasts | Not started |
 | Trained models | Not started |
 | Command line, local API, Docker and MCP server | Not started |
@@ -67,7 +67,7 @@ There are no results yet. When there are, a script in this repo will write them,
 
 ## Run the checks yourself
 
-You need [uv](https://docs.astral.sh/uv/), Node 22.13 or later, and `make`. The browser tests need Chromium once.
+You need [uv](https://docs.astral.sh/uv/), Node 22.18 or later, and `make`. The browser tests need Chromium once.
 
 ```bash
 git clone https://github.com/MelvTheGoat/Rollcast

@@ -10,5 +10,10 @@ export default tseslint.config(
     extends: [tseslint.configs.strictTypeChecked],
     languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
   },
+  // Numbers in a text read the same everywhere, so they need no String().
+  {
+    files: ["**/*.{ts,tsx}"],
+    rules: { "@typescript-eslint/restrict-template-expressions": ["error", { allowNumber: true }] },
+  },
   reactHooks.configs.flat.recommended,
 );

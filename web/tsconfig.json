@@ -12,7 +12,10 @@
     "noUnusedParameters": true,
     "isolatedModules": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "resolveJsonModule": true
   },
-  "include": ["src", "tests", "*.ts"]
+  "include": ["src", "tests", "tools", "*.ts"]
 }

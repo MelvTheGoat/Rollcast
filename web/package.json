@@ -5,7 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.18"
   },
   "scripts": {
     "dev": "vite",
@@ -17,6 +17,8 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "hyparquet": "^1.35.3",
+    "hyparquet-compressors": "^1.1.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

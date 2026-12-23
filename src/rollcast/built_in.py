@@ -78,7 +78,10 @@ class BuiltIn:
 @cache
 def load(name: str) -> BuiltIn:
     text = files("rollcast").joinpath("models", f"{name}.json").read_text(encoding="utf-8")
-    data = json.loads(text)
+    return read(name, json.loads(text))
+
+
+def read(name: str, data: Mapping[str, Any]) -> BuiltIn:
     return BuiltIn(
         id=name,
         name=data["name"],

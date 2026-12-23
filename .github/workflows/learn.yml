@@ -62,6 +62,64 @@ jobs:
           path: work/learn/models
           retention-days: 7
 
+  network:
+    name: Neural network for
+    needs: rows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      matrix:
+        year: [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv run --group network pytest -q tests/pipeline/test_sequence.py
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: rows-*
+          path: work/learn
+          merge-multiple: true
+      - run: uv run --group network python -m pipeline.sequence --year ${{ matrix.year }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: network-${{ matrix.year }}
+          path: work/learn/models
+          retention-days: 7
+
+  small:
+    name: Small books
+    needs: train
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: gh release download car-loans --dir work/cars
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{rows,model}-*"
+          path: work/artifacts
+      - run: |
+          mkdir -p work/learn/models work/learn/recoveries work/learn/payments
+          mv work/artifacts/model-*/* work/learn/models/
+          mv work/artifacts/rows-*/recoveries/* work/learn/recoveries/
+          mv work/artifacts/rows-*/payments/* work/learn/payments/
+          rm -r work/artifacts
+      - run: uv run --no-dev --group pipeline python -m pipeline.small_books models
+      - run: uv run --no-dev --group pipeline python -m pipeline.small_books test --part ${{ matrix.part }} --parts 16
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: small-${{ matrix.part }}
+          path: work/learn/small
+          retention-days: 7
+
   test:
     name: Test
     needs: train
@@ -96,7 +154,7 @@ jobs:
 
   save:
     name: Save
-    needs: test
+    needs: [test, network, small]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -111,12 +169,13 @@ jobs:
         with:
           path: work/artifacts
       - run: |
-          mkdir -p work/learn/models work/learn/recoveries work/learn/payments work/learn/tests
-          mv work/artifacts/model-*/* work/learn/models/
+          mkdir -p work/learn/models work/learn/recoveries work/learn/payments work/learn/tests work/learn/small
+          mv work/artifacts/model-*/* work/artifacts/network-*/* work/learn/models/
+          mv work/artifacts/small-*/* work/learn/small/
           mv work/artifacts/rows-*/recoveries/* work/learn/recoveries/
           mv work/artifacts/rows-*/payments/* work/learn/payments/
           mv work/artifacts/tests-*/* work/learn/tests/
           uv run --no-dev --group pipeline python -m pipeline.learn save
           gh release view models > /dev/null 2>&1 ||
             gh release create models --latest=false --title "Models and their tests" --notes "How they were made and tested is in docs/models.md."
-          gh release upload models work/learn/models/* work/learn/recoveries.parquet work/learn/payments.parquet work/learn/tests.parquet --clobber
+          gh release upload models work/learn/models/* work/learn/recoveries.parquet work/learn/payments.parquet work/learn/tests.parquet work/learn/small.parquet --clobber

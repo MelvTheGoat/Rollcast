@@ -30,7 +30,7 @@ from pipeline.backtest import (
     load_histories,
     run,
 )
-from pipeline.model_forecast import RecoveryCurves, forecast_pool, recoveries
+from pipeline.model_forecast import RecoveryCurves, fit_to_recent, forecast_pool, recoveries
 from pipeline.move_data import month_table, training_rows
 from pipeline.move_model import NAMES, Floats, SplitModel, chances, raw_scores, table, train
 from pipeline.pool_history import DEFAULT, TARGETS, History, month_date, month_number
@@ -49,6 +49,12 @@ CALM_LOANS = 6000  # on-time loans of each pool that are moved forward in the te
 def part_of(ciks: list[int], part: int, parts: int) -> list[int]:
     """Neighbours in the list are of similar age, so they are spread over the parts."""
     return sorted(ciks)[part::parts]
+
+
+def read_all(out: Path, name: str) -> pl.DataFrame:
+    """A table in one file, or in one file for each pool."""
+    whole = out / f"{name}.parquet"
+    return pl.read_parquet(whole if whole.exists() else out / name / "*.parquet")
 
 
 def used_pools(data: Path) -> list[int]:
@@ -75,7 +81,7 @@ def make_rows(cik: int, data: Path, out: Path) -> int:
     facts_path, months_path = pool_files(cik, out / "files")
     months = pl.read_parquet(months_path)
     totals = pl.read_parquet(data / "totals.parquet").filter(pl.col("cik") == cik)
-    whole = month_table(pl.read_parquet(facts_path), months)
+    whole = month_table(pl.read_parquet(facts_path), months, past=True)
     rows = training_rows(whole, seed=cik).with_columns(cik=pl.lit(cik, pl.Int32))
     rows.write_parquet(out / "rows" / f"{cik}.parquet", compression="zstd")
     lender = str(totals["lender"][0])
@@ -161,7 +167,7 @@ def test_pool(history: History, data: Path, models: Path, files: Path) -> list[t
         return []
     facts_path, months_path = pool_files(history.cik, files)
     whole = month_table(pl.read_parquet(facts_path), pl.read_parquet(months_path))
-    back = pl.read_parquet(models.parent / "recoveries" / "*.parquet")
+    back = read_all(models.parent, "recoveries")
     loaded: dict[int, SplitModel] = {}
     rows = []
     for made in months:
@@ -179,7 +185,7 @@ def test_pool(history: History, data: Path, models: Path, files: Path) -> list[t
             SKIP,
             LONGEST,
             np.nan_to_num(known.charged_off),
-            RecoveryCurves.known_in(back, newest).of(history.lender),
+            fit_to_recent(RecoveryCurves.known_in(back, newest).of(history.lender), known),
             CALM_LOANS,
         )
         if found is None:
@@ -201,7 +207,7 @@ def save(data: Path, out: Path) -> None:
     made = model["made"].unique().sort().to_list()
     simple_methods = run(load_histories(data), made)
     pl.concat([model, simple_methods]).write_parquet(out / "tests.parquet")
-    for name in ("recoveries", "payments"):
+    for name in ("recoveries", "payments", "small"):
         pl.read_parquet(out / name / "*.parquet").write_parquet(out / f"{name}.parquet")
 
 
@@ -218,20 +224,24 @@ def money_by_move(whole: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def ship(out: Path, year: int, path: Path) -> None:
-    """The model with what is needed to turn moves into money."""
+def ship(out: Path, year: int, path: Path, learned_payments: bool = True) -> None:
+    """The model with what is needed to turn moves into money.
+
+    What is learned about payments comes from all years. A test on past months must do without.
+    """
     model = SplitModel.load(out / "models" / f"trees-{year}.json")
     payments = planned_payments(default_settings("month"))
-    money = pl.read_parquet(out / "payments.parquet")
+    money = read_all(out, "payments")
     # The middle pool, so that one lender with odd numbers cannot change the result.
     ratio = (pl.col("paid") / pl.col("due")).clip(0, 6)
     enough = money.filter(pl.col("due") > 10_000).group_by("status", "next_status")
-    for start, end, share in enough.agg(ratio.median()).iter_rows():
+    learned = enough.agg(ratio.median()) if learned_payments else enough.agg(ratio.median()).clear()
+    for start, end, share in learned.iter_rows():
         # Moves that skip a month are mistakes in the files, so they keep the plain rule.
         if end <= start + 1 or end == DEFAULT:
             payments[start, end] = share
     newest = month_number(known_before(year))
-    curve = RecoveryCurves.known_in(pl.read_parquet(out / "recoveries.parquet"), newest).of("")
+    curve = RecoveryCurves.known_in(read_all(out, "recoveries"), newest).of("")
     write_model(
         path,
         {

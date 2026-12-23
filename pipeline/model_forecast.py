@@ -9,7 +9,7 @@ import polars as pl
 from pipeline.baselines import Forecast
 from pipeline.car_pool import DEFAULT as LEFT_DEFAULT
 from pipeline.move_model import Floats, SplitModel
-from pipeline.pool_history import DEFAULT, OPEN, PAID_OFF, month_date, month_number
+from pipeline.pool_history import DEFAULT, OPEN, PAID_OFF, History, month_date, month_number
 from pipeline.project import (
     CALM,
     LOOK_BACK,
@@ -24,6 +24,8 @@ from pipeline.project import (
 
 AGES = 37  # months after a charge-off in which money can come back
 EVERYONE = ""
+FEW = 20_000.0  # dollars. With less than this to compare, the curve hardly changes
+SCALES = (0.4, 2.0)  # the curve never changes by more than this
 
 
 def recoveries(months: pl.DataFrame, totals: pl.DataFrame) -> pl.DataFrame:
@@ -84,6 +86,18 @@ class RecoveryCurves:
         if curve is None or curve.sum() <= 0.02:
             curve = self.curves.get(EVERYONE, np.zeros(AGES))
         return curve
+
+
+def fit_to_recent(curve: Floats, known: History) -> Floats:
+    """Raise or lower the curve so that it fits what came back in the pool's last months.
+
+    The price of used cars moves what comes back for all loans at the same time.
+    """
+    expected = np.convolve(np.nan_to_num(known.charged_off), curve)[: known.months]
+    real, expected = known.recovered[-LOOK_BACK:], expected[-LOOK_BACK:]
+    there = np.isfinite(real)
+    scale = (real[there].sum() + FEW) / (expected[there].sum() + FEW)
+    return np.asarray(curve * np.clip(scale, *SCALES), dtype=np.float64)
 
 
 def money_rates(recent: pl.DataFrame, curve: Floats) -> MoneyRates:

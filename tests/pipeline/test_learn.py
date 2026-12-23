@@ -6,6 +6,7 @@ import pytest
 
 from pipeline.learn import EVERY, FIRST_TEST_YEAR, known_before, part_of, score, table_of_moves
 from pipeline.learn import test_months as months_to_test
+from pipeline.model_forecast import fit_to_recent
 from pipeline.pool_history import month_date, month_number
 from tests.pipeline.fixed_pool import fixed_pool
 
@@ -40,3 +41,16 @@ def test_the_score_is_lower_for_better_chances() -> None:
     assert moves[0].tolist() == pytest.approx([0.75, 0.25, 0, 0, 0, 0, 0])
     even = np.full((3, 7), 1 / 7)
     assert score(moves, rows) < score(even, rows) == pytest.approx(np.log(7))
+
+
+def test_recoveries_follow_what_came_back_lately() -> None:
+    curve = np.zeros(37)
+    curve[1:5] = 0.1
+    pool = fixed_pool(1, month_number(dt.date(2022, 1, 1)), 24)
+    pool.charged_off[:] = 1_000_000
+    pool.recovered[:] = 600_000  # the curve says 400,000
+    assert fit_to_recent(curve, pool).sum() == pytest.approx(0.6, rel=0.02)
+    pool.recovered[-6:] = np.nan
+    assert fit_to_recent(curve, pool).sum() == pytest.approx(0.4)
+    pool.recovered[:] = 0
+    assert fit_to_recent(curve, pool).sum() == pytest.approx(0.4 * 0.4)

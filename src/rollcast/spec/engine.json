@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "starter_moves": [
+    [
+      0.98,
+      0.02,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0.4,
+      0.2,
+      0.4,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0.2,
+      0.1,
+      0.2,
+      0.5,
+      0,
+      0,
+      0
+    ],
+    [
+      0.15,
+      0.05,
+      0.05,
+      0.15,
+      0.6,
+      0,
+      0
+    ],
+    [
+      0.1,
+      0,
+      0,
+      0,
+      0.5,
+      0.4,
+      0
+    ]
+  ],
+  "starter_weight": 2,
+  "typed_weight": 50,
+  "payment_weight": 10,
+  "few_moves": 30,
+  "few_defaults": 30,
+  "economy_months": {
+    "rise": 12,
+    "hold": 12,
+    "fall": 24
+  },
+  "effect_months": 24,
+  "recovery_months": 36,
+  "typed_recovery_months": 12,
+  "range_paths": 200,
+  "extra_months": 60,
+  "last_step": 600
+}

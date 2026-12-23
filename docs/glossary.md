@@ -146,6 +146,10 @@ The amount the borrower has agreed to pay each month or week.
 
 The three groups in IFRS 9. Stage 1 loans are doing as expected and need 12 months of expected loss. Stage 2 loans are clearly riskier than at the start and need the lifetime loss. Stage 3 loans have failed or nearly failed and also need the lifetime loss.
 
+## Table of moves
+
+The chance that a loan in each group is in each other group one month later. Many lenders keep one in Excel.
+
 ## Trust
 
 The legal body that holds a pool of loans after they are sold to investors.

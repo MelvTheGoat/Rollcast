@@ -1,8 +1,9 @@
 """Train the monthly move model and test it on years it never saw.
 
 rows    make training rows and recovery tables for some pools
-train   train the model for one test year, with what was known when that year began
+train   train the model for one test year, with what was known when that year began, or for today
 test    forecast the pools of that part in every test year
+live    forecast the pools that still run, with the model named in track-record/model.json
 save    put the tests of the model and of the simple methods in one file
 ship    write the newest model as the file that comes with Rollcast
 """
@@ -36,11 +37,13 @@ from pipeline.move_model import NAMES, Floats, SplitModel, chances, raw_scores, 
 from pipeline.pool_history import DEFAULT, TARGETS, History, month_date, month_number
 from pipeline.ship_model import pack_model, write_model
 from pipeline.side_by_side import side_by_side
+from pipeline.track_record import OLDEST_DATA
 from pipeline.web import Web
 from rollcast.moves import planned_payments
 from rollcast.settings import default_settings
 
 RELEASE = "https://github.com/MelvTheGoat/Rollcast/releases/download"
+TODAY = "today"  # in place of a test year: learn from everything
 FIRST_TEST_YEAR = 2019  # the filings start in 2017, so there are two years to learn from
 EVERY = 2  # months between two forecasts in the test
 CALM_LOANS = 6000  # on-time loans of each pool that are moved forward in the test
@@ -113,6 +116,40 @@ def score(chance: Floats, rows: pl.DataFrame) -> float:
     return float((weight * -np.log(right)).sum() / weight.sum())
 
 
+GROUPS: dict[str, pl.Expr] = {
+    "credit score below 600": pl.col("score") < 600,
+    "credit score 600 to 659": pl.col("score").is_between(600, 659.9),
+    "credit score 660 to 719": pl.col("score").is_between(660, 719.9),
+    "credit score 720 or more": pl.col("score") >= 720,
+    "loan up to 90% of the car's value": pl.col("loan_to_value") <= 0.9,
+    "loan over 90% to 110% of the car's value": pl.col("loan_to_value").is_between(0.9001, 1.1),
+    "loan over 110% of the car's value": pl.col("loan_to_value") > 1.1,
+}
+
+
+def by_group(chance: Floats, rows: pl.DataFrame) -> list[dict[str, Any]]:
+    """For groups of borrowers, how many defaults the model expected and how many came.
+
+    The model is not fair to a group if its risk is said to be much higher than it is.
+    """
+    counted = rows.with_columns(
+        expected=pl.Series(chance[:, DEFAULT]) * pl.col("weight"),
+        real=(pl.col("next_status") == DEFAULT) * pl.col("weight"),
+    )
+    found = []
+    for name, test in ({"all loans": pl.lit(True)} | GROUPS).items():
+        mine = counted.filter(test)
+        found.append(
+            {
+                "group": name,
+                "rows": mine.height,
+                "expected": round(float(mine["expected"].sum()), 1),
+                "real": round(float(mine["real"].sum()), 1),
+            }
+        )
+    return found
+
+
 def table_of_moves(learn: pl.DataFrame, rows: pl.DataFrame) -> Floats:
     """The average moves by status, the same for every loan."""
     sums = np.zeros((5, 7))
@@ -121,6 +158,15 @@ def table_of_moves(learn: pl.DataFrame, rows: pl.DataFrame) -> Floats:
     shares: Floats = sums / np.maximum(sums.sum(axis=1, keepdims=True), 1e-9)
     place: NDArray[np.int64] = rows["status"].to_numpy().astype(np.int64)
     return np.asarray(shares[place], dtype=np.float64)
+
+
+def train_today(rows: pl.DataFrame, out: Path) -> dict[str, Any]:
+    """Train the model for real use. It cannot be tested yet, so the test years stand for it."""
+    out.mkdir(parents=True, exist_ok=True)
+    model = SplitModel(train(rows))
+    model.save(out / f"trees-{TODAY}.json")
+    pack_model(model)
+    return {"year": TODAY, "rows": rows.height}
 
 
 def train_year(rows: pl.DataFrame, year: int, out: Path) -> dict[str, Any]:
@@ -138,11 +184,13 @@ def train_year(rows: pl.DataFrame, year: int, out: Path) -> dict[str, Any]:
     if later.height > 1000:
         free = train(learn, split=False)
         values = table(later)
+        found = chances(raw_scores(model, values))
         result |= {
             "tested_rows": later.height,
             "score_table_of_moves": score(table_of_moves(learn, later), later),
-            "score_split": score(chances(raw_scores(model, values)), later),
+            "score_split": score(found, later),
             "score_free": score(chances(raw_scores(free, values)), later),
+            "groups": by_group(found, later),
         }
     gains = model.get_score(importance_type="total_gain")
     gain = np.array([gains.get(name, 0.0) for name in NAMES], dtype=float)
@@ -201,6 +249,50 @@ def test_pool(history: History, data: Path, models: Path, files: Path) -> list[t
     return rows
 
 
+def live_pool(
+    history: History, first: int, model: Path, files: Path
+) -> dict[str, list[float]] | None:
+    """Forecasts from the month "first" on, with everything that is known today."""
+    facts_path, months_path = pool_files(history.cik, files)
+    whole = month_table(pl.read_parquet(facts_path), pl.read_parquet(months_path))
+    curves = RecoveryCurves.known_in(read_all(model, "recoveries"), history.last)
+    found = forecast_pool(
+        SplitModel.load(model / "trees.json"),
+        whole,
+        history.last,
+        first - history.last - 1,
+        LONGEST,
+        np.nan_to_num(history.charged_off),
+        fit_to_recent(curves.of(history.lender), history),
+    )
+    for path in (facts_path, months_path):
+        path.unlink()
+    if found is None:
+        return None
+    return {target: [round(float(value), 4) for value in found[target]] for target in TARGETS}
+
+
+def live(data: Path, model: Path, out: Path, first: int, part: int, parts: int) -> dict[int, Any]:
+    """The forecasts of the model for the pools of one part, each as a total for every month."""
+    pools = {
+        history.cik: history
+        for history in load_histories(data)
+        if first - history.last - 1 <= OLDEST_DATA and left_over(history) >= SMALL_POOL
+    }
+    mine = part_of(list(pools), part, parts)
+    found = {}
+    for place, result in side_by_side(
+        live_pool, [(pools[cik], first, model, out / "files") for cik in mine], 2
+    ):
+        if isinstance(result, FileNotFoundError):
+            print(f"::warning::pool {mine[place]}: {result}", flush=True)
+        elif isinstance(result, BaseException):
+            raise result
+        elif result is not None:
+            found[mine[place]] = result
+    return found
+
+
 def save(data: Path, out: Path) -> None:
     """The model and the simple methods, for the same pools and months."""
     model = pl.read_parquet(out / "tests" / "*.parquet")
@@ -224,12 +316,12 @@ def money_by_move(whole: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def ship(out: Path, year: int, path: Path, learned_payments: bool = True) -> None:
-    """The model with what is needed to turn moves into money.
+def ship(out: Path, year: int | None, path: Path, learned_payments: bool = True) -> None:
+    """The model with what is needed to turn moves into money. Without a year it is today's.
 
     What is learned about payments comes from all years. A test on past months must do without.
     """
-    model = SplitModel.load(out / "models" / f"trees-{year}.json")
+    model = SplitModel.load(out / "models" / f"trees-{year or TODAY}.json")
     payments = planned_payments(default_settings("month"))
     money = read_all(out, "payments")
     # The middle pool, so that one lender with odd numbers cannot change the result.
@@ -240,8 +332,9 @@ def ship(out: Path, year: int, path: Path, learned_payments: bool = True) -> Non
         # Moves that skip a month are mistakes in the files, so they keep the plain rule.
         if end <= start + 1 or end == DEFAULT:
             payments[start, end] = share
-    newest = month_number(known_before(year))
-    curve = RecoveryCurves.known_in(read_all(out, "recoveries"), newest).of("")
+    back = read_all(out, "recoveries")
+    newest = month_number(known_before(year) if year else back["month"].max())  # type: ignore[arg-type]
+    curve = RecoveryCurves.known_in(back, newest).of("")
     write_model(
         path,
         {
@@ -269,21 +362,32 @@ def _each(function: Any, ciks: list[int], values: Any, workers: int) -> Iterator
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("job", choices=["rows", "train", "test", "save", "ship"])
+    parser.add_argument("job", choices=["rows", "train", "test", "live", "save", "ship"])
     parser.add_argument("--data", type=Path, default=Path("work/cars"))
     parser.add_argument("--out", type=Path, default=Path("work/learn"))
     parser.add_argument("--part", type=int, default=0)
     parser.add_argument("--parts", type=int, default=1)
-    parser.add_argument("--year", type=int, default=FIRST_TEST_YEAR)
+    parser.add_argument("--year", default=TODAY, help="a test year, or today")
     parser.add_argument("--model", type=Path, default=Path("src/rollcast/models/car_loans.json"))
+    parser.add_argument("--accepted", type=Path, default=Path("work/model"))
     options = parser.parse_args()
     data, out = options.data, options.out
     if options.job == "train":
         rows = pl.read_parquet(out / "rows" / "*.parquet")
-        print(json.dumps(train_year(rows, options.year, out / "models"), indent=1))
+        if options.year == TODAY:
+            print(train_today(rows, out / "models"))
+        else:
+            print(json.dumps(train_year(rows, int(options.year), out / "models"), indent=1))
         return 0
     if options.job == "ship":
-        ship(out, options.year, options.model)
+        ship(out, None if options.year == TODAY else int(options.year), options.model)
+        return 0
+    if options.job == "live":
+        first = month_number(dt.datetime.now(dt.UTC).date())
+        found = live(data, options.accepted, out, first, options.part, options.parts)
+        (out / "live").mkdir(parents=True, exist_ok=True)
+        (out / "live" / f"{options.part}.json").write_text(json.dumps(found) + "\n")
+        print(f"{len(found)} pools were forecast")
         return 0
     if options.job == "save":
         save(data, out)

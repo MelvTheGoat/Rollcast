@@ -18,3 +18,5 @@ Each record says what was decided, why, and what it costs us. A record is not ch
 14. [Ship the models as a small file of trees](0014-a-small-file-of-trees.md)
 15. [Train with XGBoost](0015-train-with-xgboost.md)
 16. [The local API and MCP server use no extra packages](0016-local-api-without-packages.md)
+17. [Follow loans that get a new number](0017-loans-with-new-numbers.md)
+18. [When a new model is used](0018-when-a-new-model-is-used.md)

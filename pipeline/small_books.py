@@ -262,7 +262,7 @@ def main() -> int:
     options = parser.parse_args()
     models = options.out / "models"
     if options.job == "models":
-        for path in sorted(models.glob("trees-*.json")):
+        for path in sorted(models.glob("trees-2*.json")):
             year = int(path.stem.split("-")[1])
             ship(options.out, year, models / f"lender-{year}.json", learned_payments=False)
         return 0

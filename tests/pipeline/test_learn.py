@@ -4,7 +4,15 @@ import numpy as np
 import polars as pl
 import pytest
 
-from pipeline.learn import EVERY, FIRST_TEST_YEAR, known_before, part_of, score, table_of_moves
+from pipeline.learn import (
+    EVERY,
+    FIRST_TEST_YEAR,
+    by_group,
+    known_before,
+    part_of,
+    score,
+    table_of_moves,
+)
 from pipeline.learn import test_months as months_to_test
 from pipeline.model_forecast import fit_to_recent
 from pipeline.pool_history import month_date, month_number
@@ -54,3 +62,21 @@ def test_recoveries_follow_what_came_back_lately() -> None:
     assert fit_to_recent(curve, pool).sum() == pytest.approx(0.4)
     pool.recovered[:] = 0
     assert fit_to_recent(curve, pool).sum() == pytest.approx(0.4 * 0.4)
+
+
+def test_defaults_are_counted_for_each_group_of_borrowers() -> None:
+    rows = pl.DataFrame(
+        {
+            "score": [550.0, 550.0, 750.0, None],
+            "loan_to_value": [1.2, 1.0, 0.8, None],
+            "next_status": [5, 0, 0, 5],
+            "weight": [1.0, 10.0, 10.0, 1.0],
+        }
+    )
+    chance = np.zeros((4, 7))
+    chance[:, 5] = [0.5, 0.1, 0.01, 0.2]
+    found = {group["group"]: (group["expected"], group["real"]) for group in by_group(chance, rows)}
+    assert found["all loans"] == (1.8, 2.0)
+    assert found["credit score below 600"] == (1.5, 1.0)
+    assert found["credit score 720 or more"] == (0.1, 0.0)
+    assert found["loan over 110% of the car's value"] == (0.5, 1.0)

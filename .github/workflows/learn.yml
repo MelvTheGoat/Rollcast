@@ -2,6 +2,8 @@ name: Train and test the models
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "41 5 23 1,4,7,10 *" # four times a year, when the files of the month before are in
 
 permissions:
   contents: read
@@ -13,6 +15,22 @@ env:
   GH_TOKEN: ${{ github.token }}
 
 jobs:
+  years:
+    name: Find the test years
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      all: ${{ steps.years.outputs.all }}
+      tested: ${{ steps.years.outputs.tested }}
+    steps:
+      - id: years
+        run: |
+          # The newest files are for the month before this one.
+          last=$(date -u -d "$(date -u +%Y-%m-01) -1 month" +%Y)
+          tested=$(jq -nc --argjson last "$last" '[range(2019; $last + 1) | tostring]')
+          echo "tested=$tested" >> "$GITHUB_OUTPUT"
+          echo "all=$(jq -c '. + ["today"]' <<< "$tested")" >> "$GITHUB_OUTPUT"
+
   rows:
     name: Make rows
     runs-on: ubuntu-24.04
@@ -38,13 +56,13 @@ jobs:
 
   train:
     name: Train for
-    needs: rows
+    needs: [rows, years]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       matrix:
         # The last one is for today's forecasts. It cannot be tested yet.
-        year: [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027]
+        year: ${{ fromJSON(needs.years.outputs.all) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,12 +82,12 @@ jobs:
 
   network:
     name: Neural network for
-    needs: rows
+    needs: [rows, years]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       matrix:
-        year: [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]
+        year: ${{ fromJSON(needs.years.outputs.tested) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -157,6 +175,9 @@ jobs:
     needs: [test, network, small]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash # stops when a step before a pipe fails
     permissions:
       contents: write # adds the files to the release
     steps:
@@ -176,6 +197,24 @@ jobs:
           mv work/artifacts/rows-*/payments/* work/learn/payments/
           mv work/artifacts/tests-*/* work/learn/tests/
           uv run --no-dev --group pipeline python -m pipeline.learn save
+          uv run --no-dev --group pipeline python -m pipeline.learn ship --model work/learn/car_loans.json
+          cd work/learn
+          mkdir ready
+          cp models/moves-*.json models/sequence-*.json recoveries.parquet payments.parquet tests.parquet small.parquet car_loans.json ready/
+          cp models/trees-today.json ready/trees.json
+      - name: Keep the result of the last training
+        run: |
           gh release view models > /dev/null 2>&1 ||
-            gh release create models --latest=false --title "Models and their tests" --notes "How they were made and tested is in docs/models.md."
-          gh release upload models work/learn/models/* work/learn/recoveries.parquet work/learn/payments.parquet work/learn/tests.parquet work/learn/small.parquet --clobber
+            gh release create models --latest=false --title "Models and their tests" --notes "The result of the last training. How it was made and tested is in docs/models.md."
+          gh release upload models work/learn/ready/* --clobber
+      - name: Check the new model against the one in use
+        run: |
+          mkdir -p work/model
+          current=$(jq -r '.current // ""' track-record/model.json || true)
+          [ -z "$current" ] || gh release download "$current" --pattern tests.parquet --dir work/model
+          uv run --no-dev --group pipeline python -m pipeline.promote check | tee work/report.txt
+          sed 's/^/    /' work/report.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Make the new model ready for the next monthly job
+        run: |
+          gh release create "model-$(date -u +%F)" work/learn/ready/* work/learn/checks.json --latest=false \
+            --title "Model of $(date -u +%F)" --notes "It passed all checks. The results are in checks.json. See docs/models.md."

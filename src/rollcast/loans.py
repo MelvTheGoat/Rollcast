@@ -65,6 +65,14 @@ class CheckedLoans:
     settings: Settings
     report_date: dt.date | None = None
     snapshots: int = 0
+    source: tuple[Table, Mapping] | None = field(default=None, repr=False)
+
+    def as_of(self, date: dt.date) -> "CheckedLoans":
+        """Check the same file again with only the rows that were there on an earlier date."""
+        if self.source is None:
+            raise ValueError("The file is no longer at hand.")
+        settings = {**self.settings, "report_date": None}
+        return check_loans(*self.source, settings=settings, report_date=date)
 
     @property
     def case(self) -> str:
@@ -97,7 +105,12 @@ def check_loans(
     if work.settings is None or work.report_date is None:
         raise AssertionError("the checks ended without settings or a report date")
     return CheckedLoans(
-        work.sorted_problems(), work.frame, work.settings, work.report_date, work.snapshots
+        work.sorted_problems(),
+        work.frame,
+        work.settings,
+        work.report_date,
+        work.snapshots,
+        (table, mapping),
     )
 
 

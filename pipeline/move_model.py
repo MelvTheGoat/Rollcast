@@ -56,7 +56,9 @@ def train(rows: pl.DataFrame, split: bool = True, rounds: int = ROUNDS) -> xgb.B
     """Learn from weighted rows. Without the split, every fact may work with every other one."""
     settings = dict(SETTINGS)
     if split:
-        settings["interaction_constraints"] = [LOAN_PART, TIME_PART]
+        settings["interaction_constraints"] = [
+            [NAMES[i] for i in part] for part in (LOAN_PART, TIME_PART)
+        ]
     data = xgb.QuantileDMatrix(
         table(rows),
         rows["next_status"].to_numpy(),
@@ -90,7 +92,7 @@ class SplitModel:
 
     @classmethod
     def load(cls, path: Path) -> "SplitModel":
-        return cls(xgb.Booster(model_file=path))
+        return cls(xgb.Booster({"nthread": 2}, model_file=path))
 
     def save(self, path: Path) -> None:
         self.whole.save_model(path)

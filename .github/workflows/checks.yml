@@ -67,6 +67,58 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: make match BOOKS=400
 
+  site:
+    name: Put the site online
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [python, web, match, security]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: github-pages
+    permissions:
+      contents: read
+      pages: write
+      id-token: write # proves to GitHub Pages where the files come from
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-fund && npm run build
+        working-directory: web
+      - name: See which hosts are set up
+        id: hosts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          kind=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type || true)
+          [ "$kind" = workflow ] && github=true || github=false
+          echo "github=$github" >> "$GITHUB_OUTPUT"
+          echo "cloudflare=$CLOUDFLARE" >> "$GITHUB_OUTPUT"
+          if [ "$github$CLOUDFLARE" = falsefalse ]; then
+            echo "::notice::No host is set up, so the site was not put online. See docs/operations.md."
+          fi
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: steps.hosts.outputs.github == 'true'
+        with:
+          path: web/dist
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        if: steps.hosts.outputs.github == 'true'
+      - name: Send the site to Cloudflare Pages
+        if: steps.hosts.outputs.cloudflare == 'true'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          wrangler() { npx --yes wrangler@4.177.0 "$@"; }
+          wrangler pages project list --json | grep -q '"rollcast"' ||
+            wrangler pages project create rollcast --production-branch main
+          wrangler pages deploy web/dist --project-name rollcast --branch main
+
   security:
     name: Secrets and known problems in packages
     runs-on: ubuntu-24.04

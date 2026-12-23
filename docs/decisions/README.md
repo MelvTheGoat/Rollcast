@@ -11,3 +11,4 @@ Each record says what was decided, why, and what it costs us. A record is not ch
 7. [Mix the user's own moves with a starting table](0007-mix-with-a-starting-table.md)
 8. [How much defaults rise with unemployment](0008-unemployment-effect.md)
 9. [Two engines that must give the same answers](0009-two-engines.md)
+10. [How the site is built and served](0010-how-the-site-is-served.md)

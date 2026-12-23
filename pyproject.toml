@@ -24,6 +24,7 @@ dev = [
     "pytest-xdist>=3.8",
 ]
 pipeline = [
+    "lightgbm>=4.6",
     "lxml>=6",
 ]
 

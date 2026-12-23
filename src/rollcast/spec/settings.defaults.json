@@ -1,0 +1,104 @@
+{
+  "month": {
+    "version": 1,
+    "report_date": null,
+    "range": 0.8,
+    "recovery": {
+      "share": null,
+      "steps": null
+    },
+    "provision": {
+      "style": "ifrs9",
+      "stage_2_days": 30,
+      "stage_3_days": 90,
+      "discount": "loan_rate"
+    },
+    "scenarios": [
+      {
+        "id": "base",
+        "label": "Base",
+        "weight": 0.6,
+        "unemployment_change": 0,
+        "recovery_change": 0,
+        "early_payoff_change": 0
+      },
+      {
+        "id": "adverse",
+        "label": "Adverse",
+        "weight": 0.3,
+        "unemployment_change": 2.75,
+        "recovery_change": -0.1,
+        "early_payoff_change": -0.1
+      },
+      {
+        "id": "severe",
+        "label": "Severe",
+        "weight": 0.1,
+        "unemployment_change": 5.5,
+        "recovery_change": -0.2,
+        "early_payoff_change": -0.2
+      }
+    ],
+    "time_step": "month",
+    "steps": 12,
+    "late_bands": [
+      30,
+      60,
+      90,
+      120
+    ],
+    "default_days": 180,
+    "gone_default_days": 90
+  },
+  "week": {
+    "version": 1,
+    "report_date": null,
+    "range": 0.8,
+    "recovery": {
+      "share": null,
+      "steps": null
+    },
+    "provision": {
+      "style": "ifrs9",
+      "stage_2_days": 30,
+      "stage_3_days": 90,
+      "discount": "loan_rate"
+    },
+    "scenarios": [
+      {
+        "id": "base",
+        "label": "Base",
+        "weight": 0.6,
+        "unemployment_change": 0,
+        "recovery_change": 0,
+        "early_payoff_change": 0
+      },
+      {
+        "id": "adverse",
+        "label": "Adverse",
+        "weight": 0.3,
+        "unemployment_change": 2.75,
+        "recovery_change": -0.1,
+        "early_payoff_change": -0.1
+      },
+      {
+        "id": "severe",
+        "label": "Severe",
+        "weight": 0.1,
+        "unemployment_change": 5.5,
+        "recovery_change": -0.2,
+        "early_payoff_change": -0.2
+      }
+    ],
+    "time_step": "week",
+    "steps": 26,
+    "late_bands": [
+      7,
+      14,
+      30,
+      60
+    ],
+    "default_days": 90,
+    "gone_default_days": 30
+  }
+}

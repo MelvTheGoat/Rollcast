@@ -1,0 +1,202 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Rollcast settings",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "report_date",
+    "time_step",
+    "steps",
+    "late_bands",
+    "default_days",
+    "gone_default_days",
+    "range",
+    "recovery",
+    "provision",
+    "scenarios"
+  ],
+  "properties": {
+    "version": {
+      "const": 1,
+      "description": "Version of this format."
+    },
+    "report_date": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The date the forecast starts from, as YYYY-MM-DD. Empty means the latest snapshot in the file.",
+      "format": "date",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "time_step": {
+      "type": "string",
+      "description": "Length of one step in the forecast.",
+      "enum": [
+        "month",
+        "week"
+      ]
+    },
+    "steps": {
+      "type": "integer",
+      "description": "How many steps to forecast.",
+      "minimum": 1,
+      "maximum": 60
+    },
+    "late_bands": {
+      "type": "array",
+      "description": "Days late at which each of the four late bands starts. They must rise.",
+      "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 720
+      },
+      "minItems": 4,
+      "maxItems": 4,
+      "uniqueItems": true
+    },
+    "default_days": {
+      "type": "integer",
+      "description": "A loan this many days late counts as a default, even if the lender has not marked it. Must be above the last late band.",
+      "minimum": 2,
+      "maximum": 1080
+    },
+    "gone_default_days": {
+      "type": "integer",
+      "description": "A loan that leaves the file with no mark counts as a default if it was this many days late or more when last seen. Otherwise it counts as paid off.",
+      "minimum": 1,
+      "maximum": 1080
+    },
+    "range": {
+      "type": "number",
+      "description": "How often the real value should fall inside the range. 0.8 means 8 times in 10.",
+      "minimum": 0.5,
+      "maximum": 0.99
+    },
+    "recovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "share",
+        "steps"
+      ],
+      "properties": {
+        "share": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Share of the balance at default that comes back later. Empty means learn it from the file.",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "steps": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Steps over which the money comes back. Empty means learn it from the file.",
+          "minimum": 1,
+          "maximum": 120
+        }
+      },
+      "description": "Money collected after a default."
+    },
+    "provision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "style",
+        "stage_2_days",
+        "stage_3_days",
+        "discount"
+      ],
+      "properties": {
+        "style": {
+          "type": "string",
+          "description": "ifrs9 uses three stages. cecl uses the lifetime loss for every loan.",
+          "enum": [
+            "ifrs9",
+            "cecl"
+          ]
+        },
+        "stage_2_days": {
+          "type": "integer",
+          "description": "Days late at which a loan moves to stage 2.",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "stage_3_days": {
+          "type": "integer",
+          "description": "Days late at which a loan moves to stage 3.",
+          "minimum": 2,
+          "maximum": 90
+        },
+        "discount": {
+          "type": "string",
+          "description": "loan_rate turns later losses into today's money at the loan's own rate. none leaves them as they are.",
+          "enum": [
+            "loan_rate",
+            "none"
+          ]
+        }
+      },
+      "description": "How the provision is worked out."
+    },
+    "scenarios": {
+      "type": "array",
+      "description": "Paths for the economy. The weights must add up to 1.",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "label",
+          "weight",
+          "unemployment_change",
+          "recovery_change",
+          "early_payoff_change"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Short name with no spaces.",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "label": {
+            "type": "string",
+            "description": "Name to show.",
+            "minLength": 1
+          },
+          "weight": {
+            "type": "number",
+            "description": "Share of the weighted result.",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "unemployment_change": {
+            "type": "number",
+            "description": "Change in unemployment at its peak, in points. 2 means from 5% to 7%.",
+            "minimum": -10,
+            "maximum": 25
+          },
+          "recovery_change": {
+            "type": "number",
+            "description": "Change in recoveries. -0.2 means a fifth less.",
+            "minimum": -1,
+            "maximum": 1
+          },
+          "early_payoff_change": {
+            "type": "number",
+            "description": "Change in early payoffs. -0.2 means a fifth less.",
+            "minimum": -1,
+            "maximum": 2
+          }
+        }
+      }
+    }
+  }
+}

@@ -109,6 +109,15 @@ def make(
     return {"first_month": f"{month_date(first):%Y-%m}", "pools": pools}
 
 
+def read_model(folder: Path) -> dict[int, dict[str, NDArray[np.float64]]]:
+    """What "learn live" wrote, for all its parts."""
+    return {
+        int(cik): {target: np.array(values) for target, values in found.items()}
+        for path in sorted(folder.glob("*.json"))
+        for cik, found in json.loads(path.read_text()).items()
+    }
+
+
 def _short(value: float) -> float:
     return round(value) if abs(value) >= 1000 else round(value, 1)
 
@@ -145,7 +154,9 @@ def main() -> int:
     one = jobs.add_parser("save")
     one.add_argument("--data", type=Path, default=Path("work/cars"))
     one.add_argument("--backtest", type=Path, default=Path("work/backtest.parquet"))
+    one.add_argument("--again", action="store_true", help="save a second forecast this month")
     one.add_argument("--results", type=Path, default=Path("track-record/backtest.json"))
+    one.add_argument("--model", type=Path, help="folder with the forecasts of the model")
     jobs.add_parser("check")
     options = parser.parse_args()
     if options.job == "check":
@@ -159,7 +170,11 @@ def main() -> int:
     best = json.loads(options.results.read_text())["best"]
     tests = pl.read_parquet(options.backtest)
     day = dt.datetime.now(dt.UTC).date()
-    content = make(load_histories(options.data), tests, best, day)
+    if list(FOLDER.glob(f"{day:%Y-%m}-*.json")) and not options.again:
+        print("There is a forecast for this month already.")
+        return 0
+    model = read_model(options.model) if options.model else None
+    content = make(load_histories(options.data), tests, best, day, model)
     path = save(content, FOLDER, day)
     print(f"{path}: {len(content['pools'])} pools, fingerprint {fingerprint(path)}")
     return 0

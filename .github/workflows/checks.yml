@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch: # the monthly job starts it after its commit
   schedule:
     - cron: "23 4 * * 1" # each Monday, to catch new problems in old packages
 
@@ -102,7 +103,7 @@ jobs:
 
   site:
     name: Put the site online
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: contains(fromJSON('["push", "workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main'
     needs: [python, web, match, docker, security, track-record]
     runs-on: ubuntu-24.04
     timeout-minutes: 10

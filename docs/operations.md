@@ -25,6 +25,32 @@ Keys live in GitHub under Settings, Secrets and variables, Actions. They are nev
 | `CLOUDFLARE_ACCOUNT_ID` | Tells Cloudflare which account to use | First release of the site |
 | `CLOUDFLARE_API_TOKEN` | Lets GitHub publish the site. Give it only the "Cloudflare Pages: Edit" right | First release of the site |
 
+## Jobs
+
+| Job | When | What it does |
+|---|---|---|
+| [Load car loans](../.github/workflows/load-cars.yml) | On the 20th and 27th | Reads new monthly files of the pools and checks them |
+| [Monthly forecasts](../.github/workflows/monthly.yml) | After each load | Saves one forecast a month, scores the older ones, looks for problems and adds one commit |
+| [Train and test the models](../.github/workflows/learn.yml) | In January, April, July and October | Trains the car loan model again and tests it |
+| [Load small business loans and the economy](../.github/workflows/load-economy.yml) | On the 18th | Reads new files of the SBA, unemployment, car prices and interest rates |
+| [Checks](../.github/workflows/checks.yml) | On every change and each Monday | Runs all tests and puts the site online |
+
+## Problems
+
+After each load, a script looks for late files, new faults in the data, changes in how loans move, forecasts that do worse than in the test, broken links, and jobs that have not run. The result is on the status page of the track record. If something is wrong, it opens an issue on GitHub, and closes it when all is well again.
+
+## A new model, and going back
+
+A new model is used only if it passes [all checks](decisions/0018-when-a-new-model-is-used.md). Then it gets its own release, and the next monthly job starts to use it. The file `track-record/model.json` says which model is in use.
+
+To go back to the model before it:
+
+```bash
+uv run python -m pipeline.promote back
+```
+
+Then commit the two files that changed. The model that was taken out is never used again by itself.
+
 ## Putting the site online
 
 The checks publish the site from `main` once a host is set up. Either one is enough:

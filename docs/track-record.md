@@ -30,6 +30,20 @@ To check it yourself:
 uv run python -m pipeline.track_record check
 ```
 
+## Pages and files
+
+The site has a page for each pool, with every saved forecast next to the result and the error of a simple method. Other pages show the biggest misses and the state of the project. All of it comes from plain JSON files, which anyone can use:
+
+| File | What it holds |
+|---|---|
+| `track-record/pools/index.json` | All pools with their state and the newest forecast |
+| `track-record/pools/<number>.json` | One pool: its months, its saved forecasts with results, and the test on its past |
+| `track-record/forecasts/<day>.json` | The forecasts of that day. Never changed |
+| `track-record/scores/<day>.json` | What really happened. This file grows as results arrive |
+| `track-record/summary.json` | How large the errors are, and how often the range held the result |
+| `track-record/misses.json` | The biggest misses and what changed in those months |
+| `track-record/status.json` | The last look for problems |
+
 ## What a miss looks like
 
 Forecasts will be wrong, and the results stay here when they are. When real numbers arrive, each forecast is scored against them, next to the simple methods. [Results](results.md) shows how past forecasts did in a test on old data. That test is weaker proof than this record, because we knew the past when we built the methods.

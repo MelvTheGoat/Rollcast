@@ -2,7 +2,7 @@
 
 A free tool that forecasts loan defaults, losses and collections cash from a loan file.
 
-**Status: being built.** The lender tool works in the browser. The first public forecasts for US car loan pools are saved, and will be scored when the real numbers arrive. The table below shows what works.
+**Status: being built.** The lender tool and the track record pages work in the browser. The first public forecasts for US car loan pools are saved, and will be scored when the real numbers arrive. The table below shows what works.
 
 ## What it will do
 
@@ -34,7 +34,7 @@ It is made to work in any country and any currency.
 | Public forecasts | First ones saved on 23 December 2026. [Track record](docs/track-record.md) |
 | Trained models | Done: a car loan model that learned from all pools we use, and one for small business loans. [Models](docs/models.md) |
 | Command line, local API, Docker and MCP server | Done. [Run it yourself](docs/run-it-yourself.md) |
-| Pages for the track record, monitoring | Not started |
+| Pages for the track record, monthly job, monitoring | Done. [How it is run](docs/operations.md) |
 
 ## Try it today
 

@@ -11,6 +11,7 @@ from pipeline.track_record import (
     changed_in_history,
     check_chain,
     make,
+    read_model,
     save,
 )
 from tests.pipeline.fixed_pool import fixed_pool
@@ -89,3 +90,12 @@ def test_a_forecast_file_holds_totals_and_ranges_for_each_live_pool() -> None:
             assert low == pytest.approx(value, rel=1e-3, abs=0.11)
             assert high == pytest.approx(value, rel=1e-3, abs=0.11)
     assert json.dumps(content)
+
+
+def test_the_parts_of_the_model_are_read_as_one(tmp_path: Path) -> None:
+    for part, cik in enumerate((5, 8)):
+        found = {str(cik): {"cash": [1.0, 2.0]}}
+        (tmp_path / f"{part}.json").write_text(json.dumps(found))
+    model = read_model(tmp_path)
+    assert sorted(model) == [5, 8]
+    assert model[8]["cash"].tolist() == [1.0, 2.0]

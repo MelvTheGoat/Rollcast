@@ -66,6 +66,7 @@
         "currency",
         "loans",
         "balance",
+        "default_balance",
         "snapshots"
       ],
       "properties": {
@@ -98,6 +99,10 @@
         "balance": {
           "type": "number",
           "description": "Money owed on the report date by open loans."
+        },
+        "default_balance": {
+          "type": "number",
+          "description": "Money still owed on the report date by loans that are already in default."
         },
         "snapshots": {
           "type": "integer",
@@ -480,7 +485,7 @@
                   },
                   "simple_method": {
                     "type": "number",
-                    "description": "What the simple method said."
+                    "description": "What the simple method said: the average share of the balance over the three steps before the test."
                   }
                 }
               }
@@ -517,7 +522,7 @@
           },
           "at_risk": {
             "type": "number",
-            "description": "Loss expected if nothing changes: the chance of a default in the next step times the balance."
+            "description": "Money at risk in the next step: the chance that the loan gets worse, times the loss expected if it does."
           },
           "reasons": {
             "type": "array",

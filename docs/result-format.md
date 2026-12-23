@@ -16,6 +16,7 @@ Money is in the currency of the loan file. Shares and chances go from 0 to 1.
 | `book.currency` | Currency code, if known. |
 | `book.loans` | Open loans on the report date. |
 | `book.balance` | Money owed on the report date by open loans. |
+| `book.default_balance` | Money still owed on the report date by loans that are already in default. |
 | `book.snapshots` | Number of months or weeks in the file. |
 | `case` | How the moves were found. no_history: one or two snapshots. some_history: three or more. full_history: a model was trained on the user's own machine. |
 | `warnings` | Things the reader must know, in plain words. |
@@ -61,12 +62,12 @@ Money is in the currency of the loan file. Shares and chances go from 0 to 1.
 | `backtest.rows[].measure` | What was forecast. |
 | `backtest.rows[].forecast` | What the forecast said. |
 | `backtest.rows[].actual` | What happened. |
-| `backtest.rows[].simple_method` | What the simple method said. |
+| `backtest.rows[].simple_method` | What the simple method said: the average share of the balance over the three steps before the test. |
 | `late_loans[]` | Late loans, most money at risk first. |
 | `late_loans[].loan_id` | Loan ID from the file. |
 | `late_loans[].days_late` | Days late on the report date. |
 | `late_loans[].balance` | Money owed. |
-| `late_loans[].at_risk` | Loss expected if nothing changes: the chance of a default in the next step times the balance. |
+| `late_loans[].at_risk` | Money at risk in the next step: the chance that the loan gets worse, times the loss expected if it does. |
 | `late_loans[].reasons` | Main causes in plain words. |
 
 <!-- end -->

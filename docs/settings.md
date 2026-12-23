@@ -21,6 +21,8 @@ A settings file only needs the lines you want to change. For example:
 | `default_days` | A loan this many days late counts as a default, even if the lender has not marked it. Must be above the last late band. | 2 to 1080 | `180` | `90` |
 | `gone_default_days` | A loan that leaves the file with no mark counts as a default if it was this many days late or more when last seen. Otherwise it counts as paid off. | 1 to 1080 | `90` | `30` |
 | `range` | How often the real value should fall inside the range. 0.8 means 8 times in 10. | 0.5 to 0.99 | `0.8` | `0.8` |
+| `typed_moves` | Your own chances to move, one row for each open status, in the order on time, the four late bands. The columns are the same five, then default, then paid off. Each row adds up to 1. Empty means learn them from the file. | any | empty | empty |
+| `unemployment_effect` | How much defaults rise for each extra point of unemployment. 0.15 means about 15%. | 0 to 1 | `0.15` | `0.15` |
 | `recovery.share` | Share of the balance at default that comes back later. Empty means learn it from the file. | 0 to 1 | empty | empty |
 | `recovery.steps` | Steps over which the money comes back. Empty means learn it from the file. | 1 to 120 | empty | empty |
 | `provision.style` | ifrs9 uses three stages. cecl uses the lifetime loss for every loan. | `ifrs9`, `cecl` | `ifrs9` | `ifrs9` |
@@ -29,6 +31,10 @@ A settings file only needs the lines you want to change. For example:
 | `provision.discount` | loan_rate turns later losses into today's money at the loan's own rate. none leaves them as they are. | `loan_rate`, `none` | `loan_rate` | `loan_rate` |
 
 <!-- end -->
+
+`typed_moves` holds your own chances to move. It has five rows: on time, then the four late bands. Each row has seven numbers: the chance to be on time, in each of the four bands, in default and paid off after one step. Each row adds up to 1. [Decision 7](decisions/0007-mix-with-a-starting-table.md) explains how it is mixed with your own history.
+
+The start value for `unemployment_effect` comes from US bank data. See [decision 8](decisions/0008-unemployment-effect.md).
 
 Why default starts at 180 days for monthly loans is explained in [decision 6](decisions/0006-when-is-a-loan-in-default.md).
 

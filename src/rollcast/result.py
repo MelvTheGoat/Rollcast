@@ -32,7 +32,8 @@ def result_problems(result: Result) -> list[str]:
     provision = result["provision"]
     if not _same(sum(g["provision"] for g in provision["groups"]), provision["total"]):
         problems.append("provision.groups: do not add up to the total")
-    if not _same(sum(g["balance"] for g in provision["groups"]), result["book"]["balance"]):
+    owed = result["book"]["balance"] + result["book"]["default_balance"]
+    if not _same(sum(g["balance"] for g in provision["groups"]), owed):
         problems.append("provision.groups: balances do not add up to the book")
     return problems
 

@@ -32,6 +32,9 @@ def check_settings(settings: Settings) -> None:
             problems.append("default_days: must be above the last late band")
         if stage["stage_3_days"] <= stage["stage_2_days"]:
             problems.append("provision.stage_3_days: must be above stage_2_days")
+        for row in settings["typed_moves"] or []:
+            if not math.isclose(sum(row), 1, abs_tol=1e-6):
+                problems.append("typed_moves: each row must add up to 1")
         scenarios = settings["scenarios"]
         if len({s["id"] for s in scenarios}) != len(scenarios):
             problems.append("scenarios: each id must be used once")

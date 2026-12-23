@@ -8,3 +8,5 @@ Each record says what was decided, why, and what it costs us. A record is not ch
 4. [Keep Python and the website in one repo](0004-one-repo.md)
 5. [Keep the rules for the loan file in shared JSON files](0005-one-set-of-rules.md)
 6. [When is a loan in default](0006-when-is-a-loan-in-default.md)
+7. [Mix the user's own moves with a starting table](0007-mix-with-a-starting-table.md)
+8. [How much defaults rise with unemployment](0008-unemployment-effect.md)

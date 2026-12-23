@@ -1,54 +1,279 @@
 {
   "version": 1,
   "rollcast_version": "0.0.1",
-  "book": {"report_date": "2024-01-31", "time_step": "month", "currency": "USD", "loans": 2, "balance": 1500, "snapshots": 2},
+  "book": {
+    "report_date": "2024-01-31",
+    "time_step": "month",
+    "currency": "USD",
+    "loans": 2,
+    "balance": 1500,
+    "default_balance": 0,
+    "snapshots": 2
+  },
   "case": "no_history",
-  "warnings": ["This forecast has not been tested on your own loans."],
+  "warnings": [
+    "This forecast has not been tested on your own loans."
+  ],
   "problems": [
-    {"check": "missing_rate", "level": "changed", "column": "interest_rate", "count": 1, "rows": [3], "balance": 500, "detail": null}
+    {
+      "check": "missing_rate",
+      "level": "changed",
+      "column": "interest_rate",
+      "count": 1,
+      "rows": [
+        3
+      ],
+      "balance": 500,
+      "detail": null
+    }
   ],
   "settings": {
-    "version": 1, "report_date": null, "time_step": "month", "steps": 1,
-    "late_bands": [30, 60, 90, 120], "default_days": 180, "gone_default_days": 90, "range": 0.8,
-    "recovery": {"share": 0.4, "steps": 12},
-    "provision": {"style": "ifrs9", "stage_2_days": 30, "stage_3_days": 90, "discount": "loan_rate"},
+    "version": 1,
+    "report_date": null,
+    "time_step": "month",
+    "steps": 1,
+    "late_bands": [
+      30,
+      60,
+      90,
+      120
+    ],
+    "default_days": 180,
+    "gone_default_days": 90,
+    "range": 0.8,
+    "typed_moves": null,
+    "unemployment_effect": 0.15,
+    "recovery": {
+      "share": 0.4,
+      "steps": 12
+    },
+    "provision": {
+      "style": "ifrs9",
+      "stage_2_days": 30,
+      "stage_3_days": 90,
+      "discount": "loan_rate"
+    },
     "scenarios": [
-      {"id": "base", "label": "Base", "weight": 1, "unemployment_change": 0, "recovery_change": 0, "early_payoff_change": 0}
+      {
+        "id": "base",
+        "label": "Base",
+        "weight": 1,
+        "unemployment_change": 0,
+        "recovery_change": 0,
+        "early_payoff_change": 0
+      }
     ]
   },
   "moves": {
-    "statuses": ["on_time", "late_1", "late_2", "late_3", "late_4", "default", "paid_off"],
+    "statuses": [
+      "on_time",
+      "late_1",
+      "late_2",
+      "late_3",
+      "late_4",
+      "default",
+      "paid_off"
+    ],
     "chance": [
-      [0.95, 0.03, 0, 0, 0, 0, 0.02], [0.4, 0.2, 0.4, 0, 0, 0, 0], [0.2, 0.1, 0.1, 0.6, 0, 0, 0],
-      [0.1, 0, 0, 0.1, 0.8, 0, 0], [0.05, 0, 0, 0, 0.35, 0.6, 0], [0, 0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 0, 0, 1]
+      [
+        0.95,
+        0.03,
+        0,
+        0,
+        0,
+        0,
+        0.02
+      ],
+      [
+        0.4,
+        0.2,
+        0.4,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0.2,
+        0.1,
+        0.1,
+        0.6,
+        0,
+        0,
+        0
+      ],
+      [
+        0.1,
+        0,
+        0,
+        0.1,
+        0.8,
+        0,
+        0
+      ],
+      [
+        0.05,
+        0,
+        0,
+        0,
+        0.35,
+        0.6,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
     ],
     "seen": [
-      [1, 0, 0, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0],
-      [0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0]
+      [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
     ],
     "own_weight": 0
   },
   "scenarios": [
-    {"id": "base", "steps": [
-      {
-        "date": "2024-02-29",
-        "cash": {"value": 125, "low": 110, "high": 140}, "principal": 100, "interest": 15,
-        "recoveries": {"value": 10, "low": 5, "high": 15},
-        "defaults": {"value": 30, "low": 20, "high": 45}, "default_count": 0.1,
-        "net_loss": {"value": 20, "low": 5, "high": 40}, "balance": 1370
-      }
-    ]}
+    {
+      "id": "base",
+      "steps": [
+        {
+          "date": "2024-02-29",
+          "cash": {
+            "value": 125,
+            "low": 110,
+            "high": 140
+          },
+          "principal": 100,
+          "interest": 15,
+          "recoveries": {
+            "value": 10,
+            "low": 5,
+            "high": 15
+          },
+          "defaults": {
+            "value": 30,
+            "low": 20,
+            "high": 45
+          },
+          "default_count": 0.1,
+          "net_loss": {
+            "value": 20,
+            "low": 5,
+            "high": 40
+          },
+          "balance": 1370
+        }
+      ]
+    }
   ],
   "provision": {
-    "style": "ifrs9", "total": 60,
+    "style": "ifrs9",
+    "total": 60,
     "groups": [
-      {"id": "stage_1", "loans": 1, "balance": 1000, "provision": 10},
-      {"id": "stage_2", "loans": 1, "balance": 500, "provision": 50}
+      {
+        "id": "stage_1",
+        "loans": 1,
+        "balance": 1000,
+        "provision": 10
+      },
+      {
+        "id": "stage_2",
+        "loans": 1,
+        "balance": 500,
+        "provision": 50
+      }
     ],
-    "by_scenario": [{"id": "base", "provision": 60}]
+    "by_scenario": [
+      {
+        "id": "base",
+        "provision": 60
+      }
+    ]
   },
   "backtest": null,
   "late_loans": [
-    {"loan_id": "B", "days_late": 65, "balance": 500, "at_risk": 0, "reasons": ["65 days late"]}
+    {
+      "loan_id": "B",
+      "days_late": 65,
+      "balance": 500,
+      "at_risk": 0,
+      "reasons": [
+        "65 days late"
+      ]
+    }
   ]
 }

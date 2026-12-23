@@ -12,6 +12,8 @@
     "default_days",
     "gone_default_days",
     "range",
+    "typed_moves",
+    "unemployment_effect",
     "recovery",
     "provision",
     "scenarios"
@@ -73,6 +75,31 @@
       "description": "How often the real value should fall inside the range. 0.8 means 8 times in 10.",
       "minimum": 0.5,
       "maximum": 0.99
+    },
+    "typed_moves": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "description": "Your own chances to move, one row for each open status, in the order on time, the four late bands. The columns are the same five, then default, then paid off. Each row adds up to 1. Empty means learn them from the file.",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {
+        "type": "array",
+        "minItems": 7,
+        "maxItems": 7,
+        "items": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "unemployment_effect": {
+      "type": "number",
+      "description": "How much defaults rise for each extra point of unemployment. 0.15 means about 15%.",
+      "minimum": 0,
+      "maximum": 1
     },
     "recovery": {
       "type": "object",

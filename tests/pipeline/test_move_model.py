@@ -8,8 +8,10 @@ import pytest
 
 from pipeline.model_forecast import RecoveryCurves, forecast_pool
 from pipeline.move_data import LOAN_FACTS, TIME_FACTS, Sample, month_table, training_rows
-from pipeline.move_model import SplitModel, chances, raw_scores, table, train
+from pipeline.move_model import NAMES, SplitModel, chances, raw_scores, table, train
 from pipeline.project import MoneyRates, comes_back, correction, project, thin
+from pipeline.ship_model import pack_model
+from rollcast.trees import Trees
 
 RNG = np.random.default_rng(3)
 RATES = np.array(
@@ -26,13 +28,14 @@ RATES = np.array(
 def made_up_months(loans: int = 3000, months: int = 24) -> tuple[pl.DataFrame, pl.DataFrame]:
     """Loans that move by fixed chances, in the form that the loading step saves."""
     first = dt.date(2022, 1, 1)
+    random = np.random.default_rng(3)
     days = [dt.date(2022 + k // 12, k % 12 + 1, 1) for k in range(months)]
     rows = []
     for loan in range(loans):
         status, balance = 0, 1_000_000
         for step, day in enumerate(days):
             if step:
-                status = int(RNG.choice(7, p=RATES[status]))
+                status = int(random.choice(7, p=RATES[status]))
             lost = balance if status == 5 else 0
             paid = balance if status == 6 else (20_000 if status == 0 and step else 0)
             left = 0 if status >= 5 else balance - paid
@@ -54,7 +57,7 @@ def made_up_months(loans: int = 3000, months: int = 24) -> tuple[pl.DataFrame, p
     )
     facts = pl.DataFrame({"loan": range(loans)}).with_columns(
         start=pl.lit(first),
-        score=pl.Series(RNG.integers(500, 800, loans)),
+        score=pl.Series(random.integers(500, 800, loans)),
         amount=pl.lit(1_000_000),
         term=pl.lit(60),
         start_rate=pl.lit(0.1),
@@ -71,21 +74,21 @@ def pool() -> pl.DataFrame:
 @pytest.fixture(scope="module")
 def model(pool: pl.DataFrame) -> SplitModel:
     rows = training_rows(pool, 1, Sample(quiet=0.5, paid=1.0, late=1.0))
-    return SplitModel.of(train(rows, rounds=20))
+    return SplitModel(train(rows, rounds=60))
 
 
 def test_the_two_parts_add_up_to_the_whole_model(pool: pl.DataFrame) -> None:
     rows = training_rows(pool, 2, Sample(0.2, 1.0, 1.0))
     whole = train(rows, rounds=10)
-    parts = SplitModel.of(whole)
+    parts = SplitModel(whole)
     values = table(rows)
-    both = raw_scores(parts.loan, values) + raw_scores(parts.time, values)
-    np.testing.assert_allclose(both, raw_scores(whole, values), atol=1e-9)
+    both = parts.loan_scores(values) + parts.time_scores(values)
+    np.testing.assert_allclose(both, raw_scores(whole, values), atol=1e-5)  # it adds up in 32 bits
     # Each part ignores the columns of the other one.
     blank = table(rows.with_columns(pl.lit(None).alias(name) for name in TIME_FACTS))
-    np.testing.assert_array_equal(raw_scores(parts.loan, blank), raw_scores(parts.loan, values))
+    np.testing.assert_array_equal(parts.loan_scores(blank), parts.loan_scores(values))
     blank = table(rows.with_columns(pl.lit(None).alias(name) for name in LOAN_FACTS))
-    np.testing.assert_array_equal(raw_scores(parts.time, blank), raw_scores(parts.time, values))
+    np.testing.assert_array_equal(parts.time_scores(blank), parts.time_scores(values))
 
 
 def test_facts_on_the_forecast_date_use_nothing_later() -> None:
@@ -108,9 +111,13 @@ def test_a_training_row_looks_from_an_earlier_date(pool: pl.DataFrame) -> None:
         for a, b in zip(rows["moved_from"], rows["month"], strict=True)
     ]
     assert apart == ahead.tolist()
-    assert rows["age"].to_list() == [
-        (day.year - 2022) * 12 + day.month - 1 for day in rows["moved_from"]
+    with_age = rows.filter(pl.col("age").is_not_null())
+    assert with_age["age"].to_list() == [
+        (day.year - 2022) * 12 + day.month - 1 for day in with_age["moved_from"]
     ]
+    # Some rows look like they come from a file with fewer facts.
+    assert 0.1 < 1 - with_age.height / rows.height < 0.2
+    assert 0.15 < (rows["months_known"] == 1).sum() / rows.height < 0.4
 
 
 def test_loans_and_money_add_up_every_month() -> None:
@@ -188,3 +195,16 @@ def test_the_forecast_of_a_made_up_pool_is_close(pool: pl.DataFrame, model: Spli
     assert found["cash"].sum() == pytest.approx(real["next_paid"].sum(), rel=0.05)
     assert found["net_losses"].sum() == pytest.approx(real["next_charged_off"].sum(), rel=0.15)
     assert RecoveryCurves().of("Nobody").sum() == 0
+
+
+def test_the_shipped_file_gives_the_same_scores(pool: pl.DataFrame, model: SplitModel) -> None:
+    rows = training_rows(pool, 9, Sample(0.2, 1.0, 1.0))
+    # Hide a tenth of all cells, so empty facts are tested everywhere.
+    values = table(rows)
+    values[RNG.random(values.shape) < 0.1] = np.nan
+    for name, packed in pack_model(model).items():
+        trees = Trees.read(packed)
+        columns = [NAMES.index(name) for name in packed["facts"]]
+        np.testing.assert_allclose(
+            trees.scores(values[:, columns]), getattr(model, f"{name}_scores")(values), atol=2e-5
+        )

@@ -139,12 +139,13 @@ def _drop_loans_never_in_pool(
 
 def _fix_values(rows: pl.DataFrame, notes: dict[str, int | float | list[str]]) -> pl.DataFrame:
     """Give each lender's values the same meaning."""
-    percent = {}
-    for name in ("rate", "start_rate", "payment_to_income"):
-        middle = rows[name].drop_nulls().filter(rows[name].drop_nulls() > 0).median()
-        percent[name] = isinstance(middle, float) and middle > (
-            1.0 if name != "start_rate" else 0.6
-        )
+
+    def as_share(name: str, highest: float) -> pl.Expr:
+        # A lender can change from shares to percents, so each monthly file is judged alone.
+        middle = pl.when(pl.col(name) > 0).then(pl.col(name)).median().over("month")
+        value = pl.when(middle > highest).then(pl.col(name) / 100).otherwise(pl.col(name))
+        return value.alias(name)
+
     # Some lenders write money that came back as a negative number.
     flip = float(rows["recovered"].sum()) < 0
     notes["recoveries_were_negative"] = int(flip)
@@ -154,7 +155,9 @@ def _fix_values(rows: pl.DataFrame, notes: dict[str, int | float | list[str]]) -
         rows = rows.with_columns(adjustment=pl.lit(None, pl.Float64))
         notes["adjustment_left_out"] = 1
     return rows.with_columns(
-        *(pl.col(name) / 100 for name, is_percent in percent.items() if is_percent),
+        as_share("rate", 1.0),
+        as_share("start_rate", 0.6),
+        as_share("payment_to_income", 1.0),
         pl.when(pl.col("score").is_between(250, 900)).then(pl.col("score")).alias("score"),
         pl.col("days_late").clip(0, 9999),
         pl.col("opening", "balance", "months_left").clip(0),

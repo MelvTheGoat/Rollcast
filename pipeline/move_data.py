@@ -5,7 +5,7 @@ had this status, and in the next month it moved to that one. So the model learns
 facts that do not change after the forecast date, as it must do in real use.
 
 The facts are ones that a normal loan file has. The lender's name, the state and the car are left
-out on purpose.
+out on purpose. So is the amount, because it means something else in another currency.
 """
 
 from dataclasses import dataclass
@@ -20,7 +20,6 @@ from pipeline.car_pool import GONE, GONE_DEFAULT_DAYS, status
 LOAN_FACTS = (
     "score",
     "rate",
-    "amount",
     "term",
     "loan_to_value",
     "payment_share",
@@ -31,6 +30,7 @@ LOAN_FACTS = (
     "paid_share_3",
     "extended_12",
     "status_at_date",
+    "months_known",
 )
 # What changes with time and is known in advance.
 TIME_FACTS = ("age", "months_left", "months_ahead", "season")
@@ -39,6 +39,17 @@ AHEAD = 12  # the longest look ahead that is learned
 QUIET_SHARE = 0.01  # loans that stay on time
 PAID_SHARE = 0.1  # loans on time that are paid off
 LATE_SHARE = 0.2  # all other moves of late loans, and loans that become late
+# Some rows are changed to look like a file with less in it, so the model can also work with that.
+HIDE = 0.15  # the chance that one group of facts is hidden
+ONE_FILE = 0.2  # the chance that only one month of the loan is known
+HIDDEN_TOGETHER = (
+    ("score",),
+    ("loan_to_value",),
+    ("payment_share", "balance_share"),
+    ("term", "age"),
+    ("paid_share_3",),
+    ("extended_12",),
+)
 
 
 @dataclass(frozen=True)
@@ -54,7 +65,11 @@ def month_table(facts: pl.DataFrame, months: pl.DataFrame) -> pl.DataFrame:
     fixed = facts.select(
         "loan",
         "start",
-        "start_rate",
+        # A few files give percents here. No car loan costs 60% a year.
+        pl.when(pl.col("start_rate") > 0.6)
+        .then(pl.col("start_rate") / 100)
+        .otherwise("start_rate")
+        .alias("start_rate"),
         pl.col("score").cast(pl.Float32),
         (pl.col("amount") / 100).cast(pl.Float32).alias("amount"),
         pl.col("term").cast(pl.Float32),
@@ -132,6 +147,10 @@ def month_table(facts: pl.DataFrame, months: pl.DataFrame) -> pl.DataFrame:
         .cast(pl.Float32)
         .alias("months_left"),
         pl.int_range(pl.len()).over("loan").cast(pl.Int16).alias("months_seen"),
+        (pl.int_range(pl.len()).over("loan") + 1)
+        .clip(1, 12)
+        .cast(pl.Float32)
+        .alias("months_known"),
     )
 
 
@@ -169,7 +188,7 @@ def training_rows(table: pl.DataFrame, seed: int, sample: Sample | None = None) 
     )
     known = table.drop("status", "next_status", "months_seen")
     rows = targets.join(known, on=["loan", "month"], how="inner")
-    return with_time_facts(rows).select(
+    return hide_some(with_time_facts(rows), random).select(
         "month",
         "moved_from",
         pl.col("status").cast(pl.Float32),
@@ -177,6 +196,30 @@ def training_rows(table: pl.DataFrame, seed: int, sample: Sample | None = None) 
         "weight",
         *LOAN_FACTS,
         *TIME_FACTS,
+    )
+
+
+def hide_some(rows: pl.DataFrame, random: np.random.Generator) -> pl.DataFrame:
+    """Make some rows look like they come from a file with fewer columns or only one month."""
+    luck = random.random((rows.height, len(HIDDEN_TOGETHER) + 1))
+    for place, names in enumerate(HIDDEN_TOGETHER):
+        hidden = pl.Series(luck[:, place] < HIDE)
+        rows = rows.with_columns(
+            pl.when(hidden).then(None).otherwise(pl.col(name)).alias(name) for name in names
+        )
+    now = pl.col("status_at_date")
+    one_file = {
+        "worst_3": now,
+        "worst_12": now,
+        "late_months_12": (now > 0).cast(pl.Float32),
+        "paid_share_3": pl.lit(None, pl.Float32),
+        "extended_12": pl.lit(None, pl.Float32),
+        "months_known": pl.lit(1, pl.Float32),
+    }
+    single = pl.Series(luck[:, -1] < ONE_FILE)
+    return rows.with_columns(
+        pl.when(single).then(value).otherwise(pl.col(name)).alias(name)
+        for name, value in one_file.items()
     )
 
 

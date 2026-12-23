@@ -33,6 +33,7 @@ jobs:
           path: |
             work/learn/rows
             work/learn/recoveries
+            work/learn/payments
           retention-days: 7
 
   train:
@@ -110,11 +111,12 @@ jobs:
         with:
           path: work/artifacts
       - run: |
-          mkdir -p work/learn/models work/learn/recoveries work/learn/tests
+          mkdir -p work/learn/models work/learn/recoveries work/learn/payments work/learn/tests
           mv work/artifacts/model-*/* work/learn/models/
           mv work/artifacts/rows-*/recoveries/* work/learn/recoveries/
+          mv work/artifacts/rows-*/payments/* work/learn/payments/
           mv work/artifacts/tests-*/* work/learn/tests/
           uv run --no-dev --group pipeline python -m pipeline.learn save
           gh release view models > /dev/null 2>&1 ||
             gh release create models --latest=false --title "Models and their tests" --notes "How they were made and tested is in docs/models.md."
-          gh release upload models work/learn/models/* work/learn/recoveries.parquet work/learn/tests.parquet --clobber
+          gh release upload models work/learn/models/* work/learn/recoveries.parquet work/learn/payments.parquet work/learn/tests.parquet --clobber

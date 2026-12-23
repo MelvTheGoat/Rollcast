@@ -39,7 +39,7 @@ def one_step_scores(model: SplitModel, rows: pl.DataFrame) -> Floats:
         )
     )
     values = table(ready)
-    return raw_scores(model.loan, values) + raw_scores(model.time, values)
+    return raw_scores(model.whole, values)
 
 
 def correction(
@@ -79,7 +79,7 @@ def loan_and_time_scores(
     Loans with the same age and months left are of one kind and share the time part.
     """
     blank = [pl.lit(None, pl.Float32).alias(name) for name in (*TIME_FACTS, "status_for_time")]
-    loan = raw_scores(model.loan, table_for(loans.with_columns(*blank), OPEN))
+    loan = model.loan_scores(table_for(loans.with_columns(*blank), OPEN))
     kinds = loans.select("age", "months_left").unique(maintain_order=True).with_row_index("kind")
     kind = loans.join(kinds, on=["age", "months_left"], maintain_order="left")["kind"].to_numpy()
     facts = [pl.lit(None, pl.Float32).alias(name) for name in LOAN_FACTS]
@@ -89,7 +89,7 @@ def loan_and_time_scores(
         rows = with_time_facts(many.with_columns(months_ahead=pl.lit(float(step), pl.Float32)))
         ahead = pl.lit(float(min(step, AHEAD - 1)), pl.Float32)
         parts.append(table_for(rows.with_columns(months_ahead=ahead), OPEN))
-    time = raw_scores(model.time, np.concatenate(parts)).reshape(steps, OPEN, -1, STATUSES)
+    time = model.time_scores(np.concatenate(parts)).reshape(steps, OPEN, -1, STATUSES)
     return (
         loan.reshape(OPEN, loans.height, STATUSES).transpose(1, 0, 2),
         time.transpose(2, 0, 1, 3),

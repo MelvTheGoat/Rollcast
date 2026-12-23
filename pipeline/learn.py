@@ -4,6 +4,7 @@ rows    make training rows and recovery tables for some pools
 train   train the model for one test year, with what was known when that year began
 test    forecast the pools of that part in every test year
 save    put the tests of the model and of the simple methods in one file
+ship    write the newest model as the file that comes with Rollcast
 """
 
 import argparse
@@ -34,8 +35,11 @@ from pipeline.backtest import (
 from pipeline.model_forecast import RecoveryCurves, forecast_pool, recoveries
 from pipeline.move_data import month_table, training_rows
 from pipeline.move_model import NAMES, Floats, SplitModel, chances, raw_scores, table, train
-from pipeline.pool_history import TARGETS, History, month_date, month_number
+from pipeline.pool_history import DEFAULT, TARGETS, History, month_date, month_number
+from pipeline.ship_model import pack_model, write_model
 from pipeline.web import Web
+from rollcast.moves import planned_payments
+from rollcast.settings import default_settings
 
 RELEASE = "https://github.com/MelvTheGoat/Rollcast/releases/download"
 FIRST_TEST_YEAR = 2019  # the filings start in 2017, so there are two years to learn from
@@ -73,6 +77,7 @@ def make_rows(cik: int, data: Path, out: Path) -> int:
     rows = training_rows(whole, seed=cik).with_columns(cik=pl.lit(cik, pl.Int32))
     rows.write_parquet(out / "rows" / f"{cik}.parquet", compression="zstd")
     lender = str(totals["lender"][0])
+    money_by_move(whole).write_parquet(out / "payments" / f"{cik}.parquet")
     recoveries(months, totals).with_columns(
         cik=pl.lit(cik, pl.Int32), lender=pl.lit(lender)
     ).write_parquet(out / "recoveries" / f"{cik}.parquet")
@@ -112,8 +117,8 @@ def train_year(rows: pl.DataFrame, year: int, out: Path) -> dict[str, Any]:
     out.mkdir(parents=True, exist_ok=True)
     learn = rows.filter(pl.col("moved_from") < known_before(year))
     model = train(learn)
-    model.save_model(out / f"moves-{year}.txt")
-    SplitModel.of(model)  # stops here if the parts cannot be taken apart
+    SplitModel(model).save(out / f"trees-{year}.json")
+    pack_model(SplitModel(model))  # stops here if the parts cannot be taken apart
     result: dict[str, Any] = {"year": year, "rows": learn.height}
     # The forecast date and the move are both in the test year or later.
     later = rows.filter(
@@ -128,7 +133,8 @@ def train_year(rows: pl.DataFrame, year: int, out: Path) -> dict[str, Any]:
             "score_split": score(chances(raw_scores(model, values)), later),
             "score_free": score(chances(raw_scores(free, values)), later),
         }
-    gain = model.feature_importance("gain")
+    gains = model.get_score(importance_type="total_gain")
+    gain = np.array([gains.get(name, 0.0) for name in NAMES], dtype=float)
     result["importance"] = {
         name: round(float(value), 4)
         for name, value in sorted(zip(NAMES, gain / gain.sum(), strict=True), key=lambda x: -x[1])
@@ -160,7 +166,7 @@ def test_pool(history: History, data: Path, models: Path, files: Path) -> list[t
             continue
         year = month_date(made).year
         if year not in loaded:
-            loaded = {year: SplitModel.load(models / f"moves-{year}.txt")}
+            loaded = {year: SplitModel.load(models / f"trees-{year}.json")}
         found = forecast_pool(
             loaded[year],
             whole,
@@ -190,7 +196,49 @@ def save(data: Path, out: Path) -> None:
     made = model["made"].unique().sort().to_list()
     simple_methods = run(load_histories(data), made)
     pl.concat([model, simple_methods]).write_parquet(out / "tests.parquet")
-    pl.read_parquet(out / "recoveries" / "*.parquet").write_parquet(out / "recoveries.parquet")
+    for name in ("recoveries", "payments"):
+        pl.read_parquet(out / name / "*.parquet").write_parquet(out / f"{name}.parquet")
+
+
+def money_by_move(whole: pl.DataFrame) -> pl.DataFrame:
+    """What was paid and what was due, for each kind of move."""
+    known = pl.col("next_paid").is_not_null() & (pl.col("payment") > 0)
+    return (
+        whole.filter(known & pl.col("next_status").is_between(0, 5))
+        .group_by("status", "next_status")
+        .agg(
+            pl.col("next_paid").sum().alias("paid"),
+            pl.col("payment").cast(pl.Float64).sum().alias("due"),
+        )
+    )
+
+
+def ship(out: Path, year: int, path: Path) -> None:
+    """The model with what is needed to turn moves into money."""
+    model = SplitModel.load(out / "models" / f"trees-{year}.json")
+    payments = planned_payments(default_settings("month"))
+    money = pl.read_parquet(out / "payments.parquet")
+    # The middle pool, so that one lender with odd numbers cannot change the result.
+    ratio = (pl.col("paid") / pl.col("due")).clip(0, 6)
+    enough = money.filter(pl.col("due") > 10_000).group_by("status", "next_status")
+    for start, end, share in enough.agg(ratio.median()).iter_rows():
+        # Moves that skip a month are mistakes in the files, so they keep the plain rule.
+        if end <= start + 1 or end == DEFAULT:
+            payments[start, end] = share
+    newest = month_number(known_before(year))
+    curve = RecoveryCurves.known_in(pl.read_parquet(out / "recoveries.parquet"), newest).of("")
+    write_model(
+        path,
+        {
+            "name": "car loans",
+            "learned_from": "US car loans",
+            "trained_to": f"{month_date(newest):%Y-%m}",
+            "words": ["auto", "autos", "automobile", "car", "cars", "truck", "vehicle", "vehicles"],
+            "payments": [[round(float(x), 5) for x in row] for row in payments],
+            "recovery": [round(float(x), 5) for x in curve],
+            **pack_model(model),
+        },
+    )
 
 
 def _each(ciks: list[int], work: Any, workers: int) -> Iterator[Any]:
@@ -206,24 +254,28 @@ def _each(ciks: list[int], work: Any, workers: int) -> Iterator[Any]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("job", choices=["rows", "train", "test", "save"])
+    parser.add_argument("job", choices=["rows", "train", "test", "save", "ship"])
     parser.add_argument("--data", type=Path, default=Path("work/cars"))
     parser.add_argument("--out", type=Path, default=Path("work/learn"))
     parser.add_argument("--part", type=int, default=0)
     parser.add_argument("--parts", type=int, default=1)
     parser.add_argument("--year", type=int, default=FIRST_TEST_YEAR)
+    parser.add_argument("--model", type=Path, default=Path("src/rollcast/models/car_loans.json"))
     options = parser.parse_args()
     data, out = options.data, options.out
     if options.job == "train":
         rows = pl.read_parquet(out / "rows" / "*.parquet")
         print(json.dumps(train_year(rows, options.year, out / "models"), indent=1))
         return 0
+    if options.job == "ship":
+        ship(out, options.year, options.model)
+        return 0
     if options.job == "save":
         save(data, out)
         return 0
     ciks = part_of(used_pools(data), options.part, options.parts)
     if options.job == "rows":
-        for name in ("rows", "recoveries", "files"):
+        for name in ("rows", "recoveries", "payments", "files"):
             (out / name).mkdir(parents=True, exist_ok=True)
         done = sum(_each(ciks, lambda cik: (make_rows, cik, data, out), 3))
         print(f"{len(ciks)} pools gave {done} rows")

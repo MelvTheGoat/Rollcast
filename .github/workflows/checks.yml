@@ -51,6 +51,18 @@ jobs:
         working-directory: web
       - run: make web-e2e
 
+  track-record:
+    name: Past forecasts are unchanged
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the whole history is checked
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv run python -m pipeline.track_record check
+
   match:
     name: Both engines agree
     runs-on: ubuntu-24.04
@@ -70,7 +82,7 @@ jobs:
   site:
     name: Put the site online
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [python, web, match, security]
+    needs: [python, web, match, security, track-record]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: github-pages

@@ -12,3 +12,5 @@ Each record says what was decided, why, and what it costs us. A record is not ch
 8. [How much defaults rise with unemployment](0008-unemployment-effect.md)
 9. [Two engines that must give the same answers](0009-two-engines.md)
 10. [How the site is built and served](0010-how-the-site-is-served.md)
+11. [Load car loans from a public copy for now](0011-car-loans-from-a-public-copy.md)
+12. [Use US unemployment as first published, not state figures](0012-first-published-unemployment.md)

@@ -126,6 +126,10 @@ The chance that a loan defaults within a set time, such as 12 months.
 
 Money set aside today for losses expected later. Also called the allowance.
 
+## Random group test
+
+Late loans are split by chance into a group that is contacted and one that waits. The difference between the two shows the real effect of the contact.
+
 ## Range
 
 Two numbers that the real result should fall between. An 80% range should hold it about 8 times in 10.

@@ -89,3 +89,13 @@ Three months is a short test. One large default can decide it, so look at the si
 Late loans are ranked by money at risk in the next step. That is the balance, times the chance that the loan gets worse, times the loss expected if it does. This is not a claim that a call would save that money.
 
 With the car loan model, each late loan also shows up to three reasons. For each reason we give the loan the middle value of your book, for example the middle credit score, and see how much its chance of getting worse falls. The reasons with the biggest effect are shown. They say what the model looked at, not what caused the late payment.
+
+## 10. Does contact help?
+
+A loan file cannot show whether a call brings money in. Some borrowers would have paid anyway. A fair test needs two groups that differ only by chance.
+
+- **The split.** The late loans are ranked by money at risk and cut into blocks of neighbours, for example five at a time. One loan of each block is picked at random and waits. So both groups hold large and small risks alike. The groups file holds the seed, which is the number that decides the picks, so anyone can repeat the split.
+- **The comparison.** Later you open a newer loan file and add the groups file. For each loan we add up what was paid since the split. If the file has no amounts, we use the drop in the balance. We also look at which loans went into default.
+- **The answer.** We show the difference and a range that holds the true difference in about 19 of 20 tests. If the range includes zero, we say that luck alone could explain it. With fewer than 30 loans in a group we give no answer.
+
+The picks use the rank and chance only. No place, age, sex or similar fact is used. Send every letter that the law or the contract asks for to both groups.

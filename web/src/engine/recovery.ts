@@ -6,6 +6,8 @@ import { STEPS_IN_YEAR, type Settings } from "./settings.ts";
 import { engine } from "./spec.ts";
 
 export interface OldDefault {
+  /** Place in the list of checked loans. */
+  place?: number;
   lost: number;
   age: number;
   balance: number;
@@ -97,6 +99,7 @@ export function oldDefaults(loans: Loans, aYear: number): OldDefault[] {
     if (at(loans.period, i) !== 0 || at(loans.status, i) !== DEFAULT) continue;
     const event = events.get(at(loans.loan, i));
     old.push({
+      place: i,
       lost: event?.lost ?? 0,
       age: -(event?.period ?? 0),
       balance: at(balance, i),

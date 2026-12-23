@@ -12,7 +12,7 @@ import { checkLoans, type CheckedLoans } from "./loans.ts";
 import { guessMapping } from "./mapping.ts";
 import { keepOrder, learnMoves, plannedPayments } from "./moves.ts";
 import { project, type Book } from "./project.ts";
-import { expectedLoss, oldDefaultLoss } from "./provision.ts";
+import { expectedLoss, oldDefaultLosses } from "./provision.ts";
 import { randomNumbers } from "./ranges.ts";
 import { readTable } from "./reader.ts";
 import { recoveries } from "./recovery.ts";
@@ -143,7 +143,7 @@ describe("engine", () => {
     close([...loss.early], item.early);
   });
   test.each(engineCases.old_default_loss)("$name", (item) => {
-    close(oldDefaultLoss(item.old, item.curve, item.discount), item.expected);
+    close(oldDefaultLosses(item.old, item.curve, item.discount), item.expected);
   });
   test.each(engineCases.moves)("$name", async (item) => {
     const { loans, settings } = await check(item.text);

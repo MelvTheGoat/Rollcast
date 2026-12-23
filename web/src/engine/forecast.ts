@@ -5,7 +5,7 @@ import { scenarioMoves } from "./economy.ts";
 import type { CheckedLoans, Loans, Problem } from "./loans.ts";
 import { DEFAULT, OPEN, cell, learnMoves, sum, type Matrix, type Moves } from "./moves.ts";
 import { project, type Book, type Totals } from "./project.ts";
-import { expectedLoss, lifetimeSteps, oldDefaultLoss, stageOf } from "./provision.ts";
+import { expectedLoss, lifetimeSteps, oldDefaultLosses, stageOf } from "./provision.ts";
 import { MEASURES, pastRange, type Range } from "./ranges.ts";
 import { learnRecovery, oldDefaults, recoveries, type OldDefault, type Recovery } from "./recovery.ts";
 import { STEPS_IN_YEAR, statusLabels, type Change, type Settings, type Scenario, type TimeStep } from "./settings.ts";
@@ -123,8 +123,26 @@ export function learn(loans: Loans, settings: Settings): Learned {
   };
 }
 
-/** Turn checked loans into a result in the shared format. */
-export function makeForecast(checked: CheckedLoans, onStage?: (stage: string) => void): Result {
+/** The slow part of a forecast. It does not change with the scenarios or the provision rules. */
+export interface Prepared {
+  learned: Learned;
+  likely: Range | null;
+  backtest: Result["backtest"];
+  backtestNote: string | null;
+}
+
+/** Learn from the loans and test the engine on their own past. */
+export function prepare(checked: CheckedLoans): Prepared {
+  const { loans, settings } = usable(checked);
+  const learned = learn(loans, settings);
+  const { book, moves, recovery } = learned;
+  const likely = pastRange(book, moves, recovery.curve, settings.steps, settings.range);
+  const [backtest, backtestNote] = makeBacktest(checked);
+  return { learned, likely, backtest, backtestNote };
+}
+
+/** The loans and the report date, or a clear error if there can be no forecast. */
+function usable(checked: CheckedLoans): { loans: Loans; settings: Settings; reportDate: string } {
   const { loans, settings, reportDate } = checked;
   if (!loans || reportDate === null) {
     throw new ForecastError("The loan file has a problem that must be fixed first.");
@@ -135,14 +153,15 @@ export function makeForecast(checked: CheckedLoans, onStage?: (stage: string) =>
         "Add more history, or type in your own chances to move.",
     );
   }
-  onStage?.("learn");
-  const learned = learn(loans, settings);
+  return { loans, settings, reportDate };
+}
+
+/** Turn checked loans into a result in the shared format. */
+export function makeForecast(checked: CheckedLoans, prepared = prepare(checked)): Result {
+  const { loans, settings, reportDate } = usable(checked);
+  const { learned, likely, backtest, backtestNote } = prepared;
+  const { book, moves, old } = learned;
   const dates = stepDates(reportDate, settings.steps, settings.time_step);
-  const { book, moves, recovery, old } = learned;
-  const likely = pastRange(book, moves, recovery.curve, settings.steps, settings.range);
-  onStage?.("test");
-  const [backtest, backtestNote] = makeBacktest(checked);
-  onStage?.("forecast");
   const { codes, words } = loans.texts.currency ?? { codes: [], words: [] };
   const currency = words[codes.find((code) => code >= 0) ?? -1];
   return {
@@ -171,7 +190,7 @@ export function makeForecast(checked: CheckedLoans, onStage?: (stage: string) =>
       id: scenario.id,
       steps: forecastSteps(learned, scenario, settings, dates, likely),
     })),
-    provision: makeProvision(learned, loans, settings),
+    provision: makeProvision(learned, loans, settings).provision,
     backtest,
     late_loans: lateLoans(learned, loans, settings),
   };
@@ -238,8 +257,19 @@ function forecastSteps(
   });
 }
 
+/** The provision, and what each open loan adds to it. The lists have one value for each loan. */
+export interface ProvisionDetail {
+  provision: Provision;
+  /** 1, 2 or 3 for IFRS 9. 0 for CECL. */
+  stage: number[];
+  /** The loss that counts for each loan, for each scenario. */
+  byScenario: Float64Array[];
+  /** The same for the loans that are already in default. */
+  oldByScenario: number[][];
+}
+
 /** The provision, with the scenarios weighted. */
-function makeProvision(learned: Learned, loans: Loans, settings: Settings): Provision {
+export function makeProvision(learned: Learned, loans: Loans, settings: Settings): ProvisionDetail {
   const { book, moves, recovery, old, open } = learned;
   const isStaged = settings.provision.style === "ifrs9";
   const stage = open.map((i) => (isStaged ? stageOf(at(loans.numbers.days_late, i), settings) : 0));
@@ -247,19 +277,22 @@ function makeProvision(learned: Learned, loans: Loans, settings: Settings): Prov
   const steps = lifetimeSteps(book, settings);
   const loss = new Float64Array(book.count);
   const byScenario: Provision["by_scenario"] = [];
+  const details: Float64Array[] = [];
+  const oldByScenario: number[][] = [];
   let oldTotal = 0;
   for (const scenario of settings.scenarios) {
     const tables = scenarioMoves(moves.chance, moves.weights, scenario, settings, steps);
     const curve = scenarioCurve(recovery.curve, scenario);
     const each = expectedLoss(book, tables, moves.payments, curve, settings);
-    const oldLoss = oldDefaultLoss(old, curve, discount);
-    let total = 0;
-    stage.forEach((number, i) => {
-      const mine = at(number === 1 ? each.early : each.lifetime, i);
-      total += mine;
-      loss[i] = at(loss, i) + scenario.weight * mine;
+    const oldLosses = oldDefaultLosses(old, curve, discount);
+    const oldLoss = sum(oldLosses);
+    oldByScenario.push(oldLosses);
+    const mine = Float64Array.from(stage, (number, i) => at(number === 1 ? each.early : each.lifetime, i));
+    mine.forEach((value, i) => {
+      loss[i] = at(loss, i) + scenario.weight * value;
     });
-    byScenario.push({ id: scenario.id, provision: total + oldLoss });
+    details.push(mine);
+    byScenario.push({ id: scenario.id, provision: sum(mine) + oldLoss });
     oldTotal += scenario.weight * oldLoss;
   }
   const held = old.filter((loan) => loan.balance > 0);
@@ -278,7 +311,8 @@ function makeProvision(learned: Learned, loans: Loans, settings: Settings): Prov
     };
   });
   const total = sum(loss) + oldTotal;
-  return { style: settings.provision.style, total, groups, by_scenario: byScenario };
+  const provision = { style: settings.provision.style, total, groups, by_scenario: byScenario };
+  return { provision, stage, byScenario: details, oldByScenario };
 }
 
 /** The chance that a loan in each open status ever defaults. The last value is default. */

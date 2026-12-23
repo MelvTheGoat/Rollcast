@@ -94,16 +94,14 @@ function lostShare(curve: number[], rate: number): number {
   return curve.reduce((lost, share, age) => lost - share * (1 + rate) ** -age, 1);
 }
 
-/** What will be lost on loans in default that are still on the books. */
-export function oldDefaultLoss(old: OldDefault[], curve: number[], discount: boolean): number {
-  let total = 0;
-  for (const { lost, age, balance, rate } of old) {
-    if (balance <= 0) continue;
+/** What will be lost on each loan in default that is still on the books. */
+export function oldDefaultLosses(old: OldDefault[], curve: number[], discount: boolean): number[] {
+  return old.map(({ lost, age, balance, rate }) => {
+    if (balance <= 0) return 0;
     let back = 0;
     for (let k = age + 1; k < curve.length; k++) {
       back += (curve[k] ?? 0) * (discount ? (1 + rate) ** -(k - age) : 1);
     }
-    total += Math.max(0, balance - lost * back);
-  }
-  return total;
+    return Math.max(0, balance - lost * back);
+  });
 }

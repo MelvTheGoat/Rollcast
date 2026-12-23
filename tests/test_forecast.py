@@ -8,12 +8,13 @@ from typing import Any
 import polars as pl
 import pytest
 
-from rollcast.forecast import ForecastError, make_forecast
+from rollcast.forecast import ForecastError, actual_flows, make_forecast
 from rollcast.loans import CheckedLoans, check_loans
 from rollcast.mapping import guess_mapping
 from rollcast.reader import Table, read_table
 from rollcast.result import result_problems
 from rollcast.settings import merge_settings
+from rollcast.work import open_file
 
 SAMPLES = Path("web/public/samples")
 CARS = read_table(SAMPLES / "sample-car-loans.csv")
@@ -130,3 +131,21 @@ def test_a_stopped_file_gives_a_clear_error() -> None:
     table = read_table(b"a,b\n1,2\n", "x.csv")
     with pytest.raises(ForecastError, match="must be fixed first"):
         make_forecast(check_loans(table, guess_mapping(table).mapping))
+
+
+def test_money_from_failed_loans_counts_even_without_a_row_the_month_before() -> None:
+    """Many lenders list a failed loan only in months when money comes in."""
+    head = "loan_id,snapshot_date,balance,days_late,interest_rate,scheduled_payment,months_left"
+    lines = [head + ",lender_status,recovered_amount\n"]
+    for month in range(1, 6):
+        lines.append(f"A,2026-{month:02}-28,{1000 - 50 * month},0,0.1,60,20,active,0\n")
+    lines.append("B,2026-01-28,900,0,0.1,60,20,active,0\n")
+    lines.append("B,2026-02-28,0,130,0.1,60,20,charged off,300\n")
+    lines.append("B,2026-05-28,0,130,0.1,60,20,charged off,70\n")
+    loans = open_file("".join(lines).encode(), "book.csv").checked.loans
+    assert loans is not None
+    back = [
+        flow["defaults"] - flow["net_loss"]
+        for flow in (actual_flows(loans, None, period, 12.0) for period in range(-3, 1))
+    ]
+    assert back == [300.0, 0.0, 0.0, 70.0]

@@ -456,9 +456,15 @@ def actual_flows(
         pl.col("next_status").alias("to"),
     )
     now = loans.filter(pl.col("period") == period).select(
-        "loan_id", "balance", "amount_paid", "charged_off_amount", "recovered_amount"
+        "loan_id", "status", "balance", "amount_paid", "charged_off_amount", "recovered_amount"
     )
     rows = was.join(now, on="loan_id", how="left")
+    # Many lenders list a failed loan only in months when money comes in, so there may be no row
+    # one step before.
+    had_failed = now.join(was, on="loan_id", how="left").select(
+        "recovered_amount",
+        pl.when(pl.col("was").fill_null(pl.col("status")) == "default").then("amount_paid"),
+    )
     has_paid = bool(loans["amount_paid"].is_not_null().any())
     is_open = ~pl.col("was").is_in(["default", "paid_off"])
     left = pl.col("balance").is_null()
@@ -482,12 +488,8 @@ def actual_flows(
         paid.filter(is_open).sum().alias("cash"),
         failed.filter(is_open & (pl.col("to") == "default")).sum().alias("defaults"),
         pl.col("before").filter(is_open).sum().alias("opening"),
-        (
-            pl.col("recovered_amount").fill_null(0).sum()
-            + pl.col("amount_paid").fill_null(0).filter(pl.col("was") == "default").sum()
-        ).alias("back"),
     ).row(0, named=True)
-    back = float(money["back"] or 0)
+    back = float(sum(had_failed.select(pl.all().sum()).row(0)))
     failed_money = float(money["defaults"] or 0)
     return {
         "cash": float(money["cash"] or 0) + back,

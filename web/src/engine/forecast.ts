@@ -576,16 +576,26 @@ export function actualFlows(loans: Loans, known: Set<string> | null, aYear: numb
     if (wanted[at(loans.loan, i)] && !Number.isNaN(at(amount, i))) hasPaid = true;
   }
   const flows = new Map<number, Flow>();
-  for (let i = 0; i < loans.count; i++) {
-    if (!wanted[at(loans.loan, i)]) continue;
-    const period = at(loans.period, i) + 1;
+  const flowOf = (period: number): Flow => {
     let flow = flows.get(period);
     if (!flow) flows.set(period, (flow = { cash: 0, defaults: 0, net_loss: 0, opening: 0 }));
+    return flow;
+  };
+  for (let i = 0; i < loans.count; i++) {
+    if (!wanted[at(loans.loan, i)]) continue;
+    // Many lenders list a failed loan only in months when money comes in, so there may be no row
+    // one step before.
+    const known = i > 0 && at(loans.loan, i - 1) === at(loans.loan, i) && at(loans.period, i - 1) === at(loans.period, i) - 1;
+    const was = at(loans.status, known ? i - 1 : i);
+    const back = orZero(at(recovered, i)) + (was === DEFAULT ? orZero(at(amount, i)) : 0);
+    const now = flowOf(at(loans.period, i));
+    now.cash += back;
+    now.net_loss -= back;
+    const period = at(loans.period, i) + 1;
+    const flow = flowOf(period);
     const follows = at(loans.loan, i + 1) === at(loans.loan, i) && at(loans.period, i + 1) === period;
     const after = (list: ArrayLike<number> | undefined): number => (follows ? at(list, i + 1) : Number.NaN);
     const [before, status, next] = [at(balance, i), at(loans.status, i), at(loans.next, i)];
-    let back = orZero(after(recovered));
-    if (status === DEFAULT) back += orZero(after(amount));
     if (status < OPEN) {
       flow.opening += before;
       if (follows && hasPaid) flow.cash += orZero(after(amount));
@@ -595,8 +605,6 @@ export function actualFlows(loans: Loans, known: Set<string> | null, aYear: numb
       }
       if (next === DEFAULT) flow.defaults += after(chargedOff) > 0 ? after(chargedOff) : before;
     }
-    flow.cash += back;
-    flow.net_loss -= back;
   }
   for (const flow of flows.values()) flow.net_loss += flow.defaults;
   return flows;

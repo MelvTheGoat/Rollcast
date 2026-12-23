@@ -1,0 +1,42 @@
+name: Load small business loans and the economy
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 2 18 * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-economy
+
+jobs:
+  load:
+    name: Load
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write # adds the files to the release
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Load the economy
+        env:
+          BLS_API_KEY: ${{ secrets.BLS_API_KEY }}
+        run: uv run --no-dev --group pipeline python -m pipeline.economy
+      - name: Load small business loans
+        run: uv run --no-dev --group pipeline python -m pipeline.small_business
+      - name: Save the files
+        run: |
+          save() {
+            gh release view "$1" > /dev/null 2>&1 ||
+              gh release create "$1" --latest=false --title "$2" --notes "$3 What each column means is in docs/data.md."
+            gh release upload "$1" "$4"/* --clobber
+          }
+          save economy "Data: the economy" "Unemployment, interest rates and the Federal Reserve's paths." work/economy
+          save small-business "Data: small business loans" "SBA loans without names and addresses." work/small-business

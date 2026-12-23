@@ -78,6 +78,10 @@ A short code worked out from a file. If the file changes at all, the code change
 
 The accounting rule for loan losses used in most countries. It puts each loan in one of three stages.
 
+## Late band
+
+A group of loans that are late by a similar number of days, such as 30 to 59 days.
+
 ## Lifetime loss
 
 The loss expected from today until the loan ends.
@@ -134,6 +138,10 @@ The share of loans that move from one late band to the next in a month.
 
 A possible path for the economy, such as a normal one or a severe one.
 
+## Scheduled payment
+
+The amount the borrower has agreed to pay each month or week.
+
 ## Stage 1, 2 and 3
 
 The three groups in IFRS 9. Stage 1 loans are doing as expected and need 12 months of expected loss. Stage 2 loans are clearly riskier than at the start and need the lifetime loss. Stage 3 loans have failed or nearly failed and also need the lifetime loss.
@@ -145,3 +153,7 @@ The legal body that holds a pool of loans after they are sold to investors.
 ## Vintage
 
 Loans that started in the same period, such as the same year. For economic data, it means the numbers as they were published on a given date.
+
+## Write-off
+
+The same as a charge-off.

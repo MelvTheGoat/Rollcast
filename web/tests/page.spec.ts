@@ -51,12 +51,13 @@ for (const name of ["Car loans", "Small business loans", "Short personal loans"]
 }
 
 // The files are made by tools/make_messy_files.py, which says what is odd about each one.
+// Loans that failed, or that owe nothing, are not open.
 for (const [name, loans] of [
   ["messy-german.csv", 53],
-  ["messy-bank-export.csv", 55],
+  ["messy-bank-export.csv", 54],
   ["messy-workbook.xlsx", 55],
   ["messy-broken.csv", 55],
-  ["messy-words-only.txt", 50],
+  ["messy-words-only.txt", 48],
 ] as const) {
   test(`the messy file ${name} gives a forecast without any help`, async ({ page }) => {
     await page.goto("/");

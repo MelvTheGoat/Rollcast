@@ -118,6 +118,13 @@ def test_the_lenders_loan_ids_are_not_kept(pool: Pool) -> None:
     assert pool.facts["loan"].to_list() == [0, 1, 2, 3, 4, 5]
 
 
+def test_the_open_loans_are_counted_by_status(pool: Pool) -> None:
+    january = pool.totals.row(0, named=True)
+    assert [january[f"loans_{k}"] for k in range(5)] == [4, 0, 0, 1, 0]
+    assert january["balance_3"] == 2000
+    assert sum(january[f"balance_{k}"] for k in range(5)) == january["balance"]
+
+
 def test_the_moves_are_counted_with_their_money(pool: Pool) -> None:
     moves = {
         (row["month"].month, row["before"], row["status"]): (row["loans"], row["owed"])

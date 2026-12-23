@@ -257,6 +257,11 @@ def _totals(rows: pl.DataFrame, known: pl.DataFrame) -> pl.DataFrame:
             opened.sum().alias("open_loans"),
             *(pl.col(name).fill_null(0).sum().round(2) for name in CENTS),
             pl.col("balance_before").sum().round(2),
+            *(
+                value.filter(opened & (status() == place)).sum().round(2).alias(f"{name}_{place}")
+                for name, value in (("loans", pl.lit(1)), ("balance", pl.col("balance")))
+                for place in range(5)
+            ),
             (pl.col("end") == DEFAULT).sum().alias("defaults"),
             (pl.col("end") == PAID).sum().alias("paid_off"),
             (pl.col("end") == REMOVED).sum().alias("removed"),

@@ -23,7 +23,7 @@ from pipeline.web import Web
 
 AGENT = "rollcast"
 # Raise this when the cleaning changes, so every pool is loaded again.
-VERSION = 2
+VERSION = 3
 PACK: dict[str, Any] = {"compression": "zstd", "compression_level": 9}
 
 

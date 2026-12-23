@@ -77,7 +77,8 @@ export function FileStep({ busy, isOffline, onFile, onError }: Props) {
       <p className="privacy">
         <strong>Your file stays on this computer.</strong> All the work happens in this page. {isOffline
           ? "Do not take our word for it: switch off your internet now and use the tool."
-          : "The browser stops this page from sending anything to other sites."}
+          : "The browser stops this page from sending anything to other sites."}{" "}
+        <a href="./safety.html">What happens to your file, and how to check it</a>
       </p>
     </section>
   );

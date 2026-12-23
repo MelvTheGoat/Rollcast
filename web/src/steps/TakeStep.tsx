@@ -37,6 +37,16 @@ export function TakeStep({ busy, onDownload }: { busy: boolean; onDownload: (kin
         </button>
       </div>
       <p className="quiet">These files are made on your computer. They hold your loan data, so treat them with care.</p>
+      <p>
+        <button
+          type="button"
+          onClick={() => {
+            location.reload();
+          }}
+        >
+          Remove my file from this page
+        </button>
+      </p>
     </section>
   );
 }

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="What happens to your loan file in Rollcast, how to check it yourself, and what we cannot protect you from." />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <title>Is my file safe? - Rollcast</title>
+  </head>
+  <body>
+    <header>
+      <p class="name"><a href="./">Rollcast</a></p>
+      <nav aria-label="Pages">
+        <a href="./">The tool</a>
+        <a href="./track-record.html">Track record</a>
+        <a href="https://github.com/MelvTheGoat/Rollcast">Code and docs</a>
+      </nav>
+    </header>
+    <main>
+      <h1>Is my file safe?</h1>
+      <p>
+        <strong>We never get your file.</strong> It is opened by your own browser, on your own computer. There is no
+        upload, no account and no database. So there is no copy with us that could be lost, sold or stolen.
+      </p>
+      <p>You do not have to believe this. You can check it in one minute, and this page says how.</p>
+
+      <section aria-labelledby="what">
+        <h2 id="what">What happens to your file</h2>
+        <ol>
+          <li>You choose a file. Your browser reads it into the memory of the page.</li>
+          <li>All the work is done in that page, by your computer.</li>
+          <li>The reports you save are made in the page too, and go to your downloads folder.</li>
+          <li>When you close or reload the page, the loans are gone from it. Nothing about them is saved in the browser.</li>
+        </ol>
+      </section>
+
+      <section aria-labelledby="check">
+        <h2 id="check">Check it yourself</h2>
+        <p><strong>In one minute, with no special knowledge:</strong></p>
+        <ol>
+          <li>Open <a href="./">the tool</a> and wait until it says that you can switch off your internet.</li>
+          <li>Switch off your internet.</li>
+          <li>Choose your file and make the forecast. It works, because it needs nothing from outside.</li>
+          <li>Save your reports and close the tab. Then switch your internet on again.</li>
+        </ol>
+        <p>Closing the tab first matters: a dishonest page could wait until you are online again.</p>
+        <p>
+          <strong>If you know your browser well:</strong> press F12, open the Network tab and use the tool. You will see the
+          site's own files being loaded, and no request with your data.
+        </p>
+        <p>
+          <strong>If you read code:</strong> all of it is
+          <a href="https://github.com/MelvTheGoat/Rollcast">public</a>. A
+          <a href="https://github.com/MelvTheGoat/Rollcast/blob/main/web/tests/page.spec.ts">test</a> uses a file with
+          secret names in it and fails if any of them leaves the page. It must pass before a new version goes online.
+        </p>
+      </section>
+
+      <section aria-labelledby="stops">
+        <h2 id="stops">What protects you</h2>
+        <ul>
+          <li>Your browser is told to block every connection from this page to another site.</li>
+          <li>There are no ads, no tracking, no cookies and no scripts from other companies.</li>
+          <li>The site only hands out files. It has no program that could receive a loan file.</li>
+          <li>Other sites cannot show this page inside their own.</li>
+          <li>If a name in your file looks like a spreadsheet formula, the saved reports keep it as plain text, so it cannot run.</li>
+          <li>Columns that look like names, phone numbers, email or other personal facts are not used, and you are told.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="limits">
+        <h2 id="limits">What we cannot protect you from</h2>
+        <ul>
+          <li>
+            <strong>The company that hosts the site.</strong> Cloudflare sees that your computer asked for the page, as with
+            any website: your internet address, the time and the kind of browser. If the site fails to load, your browser may
+            report that to Cloudflare. None of this holds loan data. Here is
+            <a href="https://www.cloudflare.com/privacypolicy/">their privacy policy</a>. We see totals, such as the number of
+            requests.
+          </li>
+          <li><strong>Browser extensions.</strong> Some can read every page you open. Use a private window without extensions.</li>
+          <li><strong>Your own computer.</strong> If it has a virus or other people use it, no website can help.</li>
+          <li><strong>The reports you save.</strong> They hold loan data. Keep them as safe as the loan file.</li>
+          <li>
+            <strong>Someone who breaks into our accounts.</strong> They could change this site. The steps above protect you
+            from that too, if you close the tab before you go online again.
+          </li>
+        </ul>
+        <p>No outside security company has checked this project.</p>
+      </section>
+
+      <section aria-labelledby="before">
+        <h2 id="before">Before you choose a file</h2>
+        <ul>
+          <li>Take out names, addresses, phone numbers, email, age and sex. The forecast does not need them.</li>
+          <li>You can put a code of your own in place of the loan ID. It only has to stay the same each month.</li>
+          <li>Try a sample first. The loans in it are made up.</li>
+          <li>Check that the rules of your company allow it. If they do not allow a website,
+            <a href="https://github.com/MelvTheGoat/Rollcast/blob/main/docs/run-it-yourself.md">run Rollcast on your own machine</a>.
+          </li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="who">
+        <h2 id="who">Who runs this, and how to report a problem</h2>
+        <p>
+          Rollcast is a free project by <a href="https://github.com/MelvTheGoat">MelvTheGoat</a>. It earns no money from you or
+          your data. The code has an <a href="https://github.com/MelvTheGoat/Rollcast/blob/main/LICENSE">open licence</a>, and
+          comes without a guarantee.
+        </p>
+        <p>
+          Found a problem? <a href="https://github.com/MelvTheGoat/Rollcast/blob/main/SECURITY.md">Here is how to report it.</a>
+          Never send a real loan file.
+        </p>
+        <p>__VERSION_LINE__</p>
+      </section>
+    </main>
+    <footer><p>The technical details are in the <a href="https://github.com/MelvTheGoat/Rollcast/blob/main/docs/privacy.md">privacy notes</a>.</p></footer>
+  </body>
+</html>

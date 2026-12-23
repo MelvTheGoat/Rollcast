@@ -1,6 +1,6 @@
 # Privacy
 
-Your loan file stays on your computer. This page says how that works and how you can check it.
+Your loan file stays on your computer. This page has the technical details. The short version is on the site: [Is my file safe?](https://rollcast.pages.dev/safety)
 
 ## What happens to your file
 
@@ -27,9 +27,19 @@ The rules are in [`web/tools/site.ts`](../web/tools/site.ts).
 
 **In the code:** a browser test opens the built site, reads a file with made-up secret names, makes a forecast and downloads the results. It fails if any request is not a plain request for one of the site's own files. Another test sends data to a second site on purpose and checks that the browser stops it, both from the page and from the worker. Both are in [`web/tests/page.spec.ts`](../web/tests/page.spec.ts) and run on every push.
 
+**Is the site made from this code?** The safety page names the version it was made from. Take that version, build it, and compare. The file `offline.js` holds a [fingerprint](glossary.md#hash) of the pages and programs of the site, so one comparison is enough:
+
+```bash
+git clone https://github.com/MelvTheGoat/Rollcast && cd Rollcast
+git checkout VERSION
+cd web && npm ci && npm run build
+curl -s https://rollcast.pages.dev/offline.js | diff - dist/offline.js && echo "The same"
+```
+
 ## What we cannot promise
 
 - The company that hosts the site can see that your browser asked for the page, as with any website. It sees no loan data.
+- If someone broke into our accounts, they could change the site. If you work with the internet switched off, and close the tab before you switch it on again, even a changed site cannot send your loans.
 - A browser extension can read any page you open. Use a browser profile without extensions if that worries you.
 - The files you download hold loan data. Keep them as safe as the loan file.
 - If your rules do not allow a website at all, [run Rollcast on your own machine](run-it-yourself.md).

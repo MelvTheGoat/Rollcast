@@ -167,6 +167,7 @@ export function App() {
       <header>
         <p className="name">Rollcast</p>
         <nav aria-label="Pages">
+          <a href="./safety.html">Is my file safe?</a>
           <a href="./track-record.html">Track record</a>
           <a href={CODE}>Code and docs</a>
         </nav>
@@ -267,7 +268,9 @@ export function App() {
           This is not investment, legal or accounting advice. You and your accountant own the final provision. The method is
           written down in <a href={`${CODE}/blob/main/docs/how-it-works.md`}>how it works</a>.
         </p>
-        <p>No tracking, no cookies, no sign-up. Cost to run this site each month: 0.</p>
+        <p>
+          No tracking, no cookies, no sign-up. <a href="./safety.html">How your file is kept safe</a>. Cost to run this site each month: 0.
+        </p>
       </footer>
     </>
   );

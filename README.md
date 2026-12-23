@@ -2,7 +2,7 @@
 
 A free tool that forecasts loan defaults, losses and collections cash from a loan file.
 
-**Status: being built.** The lender tool works in the browser with your own loan history. There are no trained models or public forecasts yet. The table below shows what works.
+**Status: being built.** The lender tool works in the browser. The first public forecasts for US car loan pools are saved, and will be scored when the real numbers arrive. The table below shows what works.
 
 ## What it will do
 
@@ -27,12 +27,15 @@ It is made to work in any country and any currency.
 |---|---|
 | Project setup and checks | Done |
 | Loan file format, checks and sample files | Done, in Python |
-| Forecast engine in Python | Done, using your own loan history |
+| Forecast engine in Python | Done |
 | Forecast engine in the browser | Done, tested against the Python engine |
-| Lender tool, all seven steps in the browser | Done, using your own loan history |
-| Car loan data and public forecasts | Next |
-| Trained models | Not started |
-| Command line, local API, Docker and MCP server | Not started |
+| Lender tool in the browser | Done, with your own loan history and two built-in models |
+| Car loan data | Done: 503 pools and 30 million loans. [Details](docs/car-loan-data.md) |
+| Public forecasts | First ones saved on 23 December 2026. [Track record](docs/track-record.md) |
+| Trained models | In work. The car loan model that comes with the tool learned from 24 pools only |
+| Command line | Done |
+| Local API, Docker and MCP server | Next |
+| Pages for the track record, monitoring | Not started |
 
 ## Try it today
 
@@ -52,34 +55,20 @@ Open the address it prints. Drop in a loan file, or pick one of the three sample
 
 ### From Python
 
-You need [uv](https://docs.astral.sh/uv/). This reads a sample file, checks it, and prints the cash and net loss expected each month:
+You need [uv](https://docs.astral.sh/uv/). This checks a sample file and prints the cash, defaults and losses expected each month:
 
 ```bash
 git clone https://github.com/MelvTheGoat/Rollcast
 cd Rollcast
-uv run python - <<'END'
-from pathlib import Path
-from rollcast.forecast import make_forecast
-from rollcast.loans import check_loans
-from rollcast.mapping import guess_mapping
-from rollcast.reader import read_table
-
-table = read_table(Path("web/public/samples/sample-car-loans.csv"))
-checked = check_loans(table, guess_mapping(table).mapping)
-for problem in checked.problems:
-    print(problem.level, problem.check, problem.count, problem.rows[:5])
-result = make_forecast(checked)
-for step in result["scenarios"][0]["steps"]:
-    print(step["date"], round(step["cash"]["value"]), round(step["net_loss"]["value"]))
-print("provision", round(result["provision"]["total"]))
-END
+uv run rollcast check web/public/samples/sample-car-loans.csv
+uv run rollcast forecast web/public/samples/sample-car-loans.csv
 ```
 
-To use your own file, change the path. [The loan file](docs/loan-file.md) says which columns you need. A forecast needs at least three months of history.
+There are also `provision`, `backtest` and `report`. Add `--json` for other programs, and `--help` to see everything. To use your own file, change the path. [The loan file](docs/loan-file.md) says which columns you need. A forecast needs at least three months of history.
 
 ## Results
 
-There are no results yet. When there are, a script in this repo will write them, on months the model never saw. We will also show where Rollcast does badly.
+[Results](docs/results.md) is written by a script. It shows how forecasts did in past months, by lender and by year, and how often the real number fell inside the range. For now it holds the simple methods. A trained model must beat them on months it never saw. If it does not, the page will say so.
 
 ## Run the checks yourself
 
@@ -95,10 +84,9 @@ make
 
 ## Known limits
 
-- It learns only from your own history so far. There are no trained models yet.
 - The likely range covers only what your own file has seen. See [how it works](docs/how-it-works.md#6-the-likely-range).
 - One file must use one currency, and loans must have an end date. See [more limits](docs/loan-file.md#known-limits).
-- The built-in models will learn from US car loans and US small business loans. If your loans are different, the result page will say so.
+- The built-in models learned from US car loans and US small business loans. If your loans are different, the result page will say so.
 
 ## Docs
 
@@ -108,7 +96,12 @@ make
 - [Result format](docs/result-format.md): what comes out
 - [Privacy](docs/privacy.md): why your file stays on your computer, and how to check
 - [Glossary](docs/glossary.md): finance and model words in plain English
-- [Data](docs/data.md): sources, terms and checks
+- [Results](docs/results.md): how forecasts did on past months
+- [Models](docs/models.md): what they learn from, how they are tested and what they cannot do
+- [Track record](docs/track-record.md): forecasts saved before the results are known
+- [Provision settings](docs/provision-settings.md): each choice, for you and your accountant
+- [Data](docs/data.md): sources and terms
+- [Car loan data](docs/car-loan-data.md): how much there is, its faults and what is left out
 - [Other tools](docs/alternatives.md): a fair comparison
 - [Operations](docs/operations.md): cost, keys and limits
 - [Decisions](docs/decisions/README.md): what we chose and why

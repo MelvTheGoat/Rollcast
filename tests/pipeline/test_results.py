@@ -1,5 +1,6 @@
 """The results page: which method is best, and ranges that use only what was known."""
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -9,6 +10,7 @@ import pytest
 from pipeline.ranges import PastErrors, range_factors, widened, with_past_errors
 from pipeline.results import (
     _small_part,
+    _speed_part,
     _worse_part,
     coverage,
     markdown,
@@ -16,6 +18,7 @@ from pipeline.results import (
     split_table,
 )
 from pipeline.small_books import COLUMNS
+from tools.count_minutes import minutes
 
 START = 2020 * 12
 
@@ -175,3 +178,26 @@ def test_the_small_books_are_shown_by_size_and_history(tmp_path: Path) -> None:
     # A miss of 10 above the forecast, of which 4 comes from the months: 9.17 of a level of 50.
     assert "| 1 | 18.3% (6.5%) |" in text
     assert "| 6 to 12 | 18.3% (9.0%) |" in text
+
+
+def test_speed_and_machine_time_come_from_files(tmp_path: Path) -> None:
+    assert _speed_part(tmp_path) == []
+    speed: dict[str, float] = {
+        "loans": 100_000,
+        "months": 6,
+        "rows": 600_000,
+        "processor_threads": 4,
+    }
+    speed |= {"seconds_to_read": 2.4, "seconds_to_result": 22.1}
+    (tmp_path / "speed.json").write_text(json.dumps(speed))
+    run = {"workflow": "Checks", "day": "2026-12-23", "jobs": 8, "minutes": 1007}
+    (tmp_path / "minutes.json").write_text(json.dumps([run]))
+    text = "\n".join(_speed_part(tmp_path))
+    assert "100,000 loans and 6 months (600,000 rows) takes 2 seconds" in text
+    assert "| Checks | 2026-12-23 | 8 | 1,007 |" in text
+
+
+def test_only_good_jobs_count_as_machine_time() -> None:
+    times = {"started_at": "2026-01-01T10:00:00Z", "completed_at": "2026-01-01T10:30:00Z"}
+    jobs = [times | {"conclusion": "success"}, times | {"conclusion": "skipped"}]
+    assert minutes(jobs) == 30.0

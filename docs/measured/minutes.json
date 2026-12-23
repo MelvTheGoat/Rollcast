@@ -1,0 +1,20 @@
+[
+ {
+  "workflow": "Load car loans",
+  "day": "2026-12-23",
+  "jobs": 22,
+  "minutes": 106
+ },
+ {
+  "workflow": "Train and test the models",
+  "day": "2026-12-23",
+  "jobs": 60,
+  "minutes": 460
+ },
+ {
+  "workflow": "Checks",
+  "day": "2026-12-23",
+  "jobs": 8,
+  "minutes": 7
+ }
+]

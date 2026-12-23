@@ -1,0 +1,10 @@
+{
+ "loans": 100000,
+ "months": 6,
+ "rows": 600000,
+ "seconds_to_read": 2.4,
+ "seconds_to_result": 21.1,
+ "processor": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+ "processor_threads": 4,
+ "browser": "159.0.8154.112"
+}

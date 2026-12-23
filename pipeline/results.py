@@ -24,6 +24,7 @@ COMMAND = """uv run python -m pipeline.results --data work/cars --tests work/mod
 # Groups of months ahead, with the month whose usual error is shown.
 STEPS = {"1": 1, "2 to 3": 3, "4 to 5": 5, "6 to 12": 12}
 PAGE = Path("docs/results.md")
+MEASURED = Path("docs/measured")
 SUMMARY = Path("track-record/backtest.json")
 NAMES = {
     "model": "Rollcast model",
@@ -241,6 +242,7 @@ def write(data: Path, tests: Path, scores: Path | None, models: Path | None) -> 
             parts += _small_part(models.parent / "small.parquet")
         elif (models / "small.parquet").exists():
             parts += _small_part(models / "small.parquet")
+    parts += _speed_part(MEASURED)
     parts += [
         "## How to repeat this",
         f"The data and the tests are files in the [releases]({RELEASES}) of this repo. "
@@ -550,6 +552,34 @@ def _small_part(path: Path) -> list[str]:
         f"group. The tool uses {used[6:]}. This is the average error for other numbers.",
         markdown(["Counts as", *(f"{size:,} loans" for size in sizes)], tried),
     ]
+
+
+def _speed_part(folder: Path) -> list[str]:
+    """How long the browser needs, and what a rebuild costs in machine time."""
+    parts = ["## Speed and machine time"]
+    if (folder / "speed.json").exists():
+        found = json.loads((folder / "speed.json").read_text())
+        parts.append(
+            f"A file with {found['loans']:,} loans and {found['months']} months "
+            f"({found['rows']:,} rows) takes {found['seconds_to_read']:.0f} seconds to read and "
+            f"{found['seconds_to_result']:.0f} seconds from the check to the full result, with "
+            "three scenarios, the provision and the test on the past. This was measured in a real "
+            f"browser on a machine with {found['processor_threads']} processor threads. Our target "
+            "is less than 30 seconds in total. The command is `node tools/measure-speed.ts` in the "
+            "folder `web`."
+        )
+    if (folder / "minutes.json").exists():
+        runs = json.loads((folder / "minutes.json").read_text())
+        parts += [
+            "All heavy work runs on the free machines that GitHub gives to public repos. These are "
+            "the machine minutes of the newest good run of each workflow, all jobs added up. "
+            "Counted by `tools/count_minutes.py`.",
+            markdown(
+                ["Workflow", "Day", "Jobs", "Minutes"],
+                [[r["workflow"], r["day"], str(r["jobs"]), f"{r['minutes']:,}"] for r in runs],
+            ),
+        ]
+    return parts if len(parts) > 1 else []
 
 
 def main() -> int:

@@ -1,0 +1,199 @@
+{
+ "about": "Small examples of the random group test. Both engines run this file.",
+ "split": [
+  {
+   "name": "one in two waits, and the pick follows the seed",
+   "made": "2026-01-31",
+   "seed": 1000000000,
+   "one_in": 2,
+   "late_loans": [
+    {
+     "loan_id": "A",
+     "days_late": 40,
+     "balance": 900,
+     "at_risk": 90
+    },
+    {
+     "loan_id": "B",
+     "days_late": 35,
+     "balance": 800,
+     "at_risk": 80
+    },
+    {
+     "loan_id": "C",
+     "days_late": 70,
+     "balance": 100,
+     "at_risk": 50
+    },
+    {
+     "loan_id": "D",
+     "days_late": 31,
+     "balance": 300,
+     "at_risk": 30
+    },
+    {
+     "loan_id": "E",
+     "days_late": 95,
+     "balance": 50,
+     "at_risk": 20
+    }
+   ],
+   "groups": [
+    "wait",
+    "contact",
+    "wait",
+    "contact",
+    "wait"
+   ]
+  }
+ ],
+ "measure": [
+  {
+   "name": "each way a loan can end",
+   "made": "2026-01-31",
+   "gone_days": 120,
+   "members": [
+    [
+     "A",
+     "contact",
+     40,
+     1000
+    ],
+    [
+     "B",
+     "wait",
+     40,
+     1000
+    ],
+    [
+     "C",
+     "contact",
+     60,
+     500
+    ],
+    [
+     "D",
+     "wait",
+     130,
+     400
+    ],
+    [
+     "E",
+     "contact",
+     35,
+     700
+    ],
+    [
+     "F",
+     "wait",
+     31,
+     200
+    ]
+   ],
+   "loans": [
+    {
+     "loan_id": "A",
+     "snapshot_date": "2026-01-31",
+     "status": "late_1",
+     "next_status": "late_1",
+     "balance": 1000,
+     "amount_paid": null
+    },
+    {
+     "loan_id": "A",
+     "snapshot_date": "2026-02-28",
+     "status": "late_1",
+     "next_status": "on_time",
+     "balance": 900,
+     "amount_paid": 100
+    },
+    {
+     "loan_id": "A",
+     "snapshot_date": "2026-03-31",
+     "status": "on_time",
+     "next_status": null,
+     "balance": 700,
+     "amount_paid": 220
+    },
+    {
+     "loan_id": "B",
+     "snapshot_date": "2026-02-28",
+     "status": "late_2",
+     "next_status": "default",
+     "balance": 1000,
+     "amount_paid": 0
+    },
+    {
+     "loan_id": "C",
+     "snapshot_date": "2026-02-28",
+     "status": "on_time",
+     "next_status": "paid_off",
+     "balance": 450,
+     "amount_paid": 60
+    },
+    {
+     "loan_id": "E",
+     "snapshot_date": "2026-02-28",
+     "status": "late_1",
+     "next_status": "late_2",
+     "balance": 690,
+     "amount_paid": null
+    },
+    {
+     "loan_id": "E",
+     "snapshot_date": "2026-03-31",
+     "status": "late_2",
+     "next_status": null,
+     "balance": 640,
+     "amount_paid": null
+    },
+    {
+     "loan_id": "F",
+     "snapshot_date": "2026-02-28",
+     "status": "on_time",
+     "next_status": "paid_off",
+     "balance": 150,
+     "amount_paid": null
+    }
+   ],
+   "results": [
+    [
+     320,
+     false
+    ],
+    [
+     0,
+     true
+    ],
+    [
+     510,
+     false
+    ],
+    [
+     0,
+     true
+    ],
+    [
+     60,
+     false
+    ],
+    [
+     200,
+     false
+    ]
+   ],
+   "until": "2026-03-31",
+   "verdict": "too_few",
+   "contact_loans": 3,
+   "wait_loans": 3,
+   "paid": {
+    "contact": 296.6666666666667,
+    "wait": 66.66666666666667
+   },
+   "defaults": {
+    "contact": 0,
+    "wait": 0.6666666666666666
+   }
+  }
+ ]
+}

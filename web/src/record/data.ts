@@ -101,6 +101,12 @@ export interface Misses {
   test: Miss[];
 }
 
+export interface Status {
+  checked_on: string;
+  model_in_use: string | null;
+  checks: { name: string; ok: boolean | null; text: string }[];
+}
+
 export async function load<T>(name: string): Promise<T> {
   const answer = await fetch(`./track-record/${name}`);
   if (!answer.ok) throw new Error(`The file ${name} could not be loaded.`);

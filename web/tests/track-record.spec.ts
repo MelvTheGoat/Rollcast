@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 for (const [name, query] of [
   ["the list of pools", ""],
   ["the biggest misses", "?page=misses"],
+  ["the status page", "?page=status"],
 ]) {
   test(`${name} has no known access problems and fits the screen`, async ({ page }) => {
     await page.goto(`/track-record.html${query}`);

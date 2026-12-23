@@ -1,0 +1,41 @@
+{
+ "checked_on": "2026-12-23",
+ "model_in_use": null,
+ "checks": [
+  {
+   "name": "Late files",
+   "ok": true,
+   "text": "0 of 212 running pools have no file for the month they should."
+  },
+  {
+   "name": "Faults in the data",
+   "ok": true,
+   "text": "No new faults. 20 pools are left out."
+  },
+  {
+   "name": "Change in how loans move",
+   "ok": true,
+   "text": "No common move between groups is much more or less common than a year ago."
+  },
+  {
+   "name": "Accuracy",
+   "ok": null,
+   "text": "Too few saved forecasts have a result yet."
+  },
+  {
+   "name": "Ranges",
+   "ok": null,
+   "text": "Too few saved forecasts have a result yet."
+  },
+  {
+   "name": "Links in the docs",
+   "ok": true,
+   "text": "43 links were checked."
+  },
+  {
+   "name": "Scheduled jobs",
+   "ok": true,
+   "text": "All jobs ran in time."
+  }
+ ]
+}

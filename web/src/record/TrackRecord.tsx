@@ -2,10 +2,11 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { CODE } from "../links.ts";
-import { load, type Index, type Misses, type Pool, type Summary } from "./data.ts";
+import { load, type Index, type Misses, type Pool, type Status, type Summary } from "./data.ts";
 import { MissesPage } from "./MissesPage.tsx";
 import { Overview } from "./Overview.tsx";
 import { PoolPage } from "./PoolPage.tsx";
+import { StatusPage } from "./StatusPage.tsx";
 
 /** The page that the address asks for: all pools, one pool, or the biggest misses. */
 export function TrackRecord({ query }: { query: string }) {
@@ -20,6 +21,7 @@ export function TrackRecord({ query }: { query: string }) {
         <nav aria-label="Pages">
           <a href="./track-record.html">All pools</a>
           <a href="./track-record.html?page=misses">Biggest misses</a>
+          <a href="./track-record.html?page=status">Status</a>
           <a href={CODE}>Code and docs</a>
         </nav>
       </header>
@@ -28,6 +30,8 @@ export function TrackRecord({ query }: { query: string }) {
           <Loaded files={[`pools/${pool}.json`]}>{([found]) => <PoolPage pool={found as Pool} />}</Loaded>
         ) : wanted.get("page") === "misses" ? (
           <Loaded files={["misses.json"]}>{([found]) => <MissesPage misses={found as Misses} />}</Loaded>
+        ) : wanted.get("page") === "status" ? (
+          <Loaded files={["status.json"]}>{([found]) => <StatusPage status={found as Status} />}</Loaded>
         ) : (
           <Loaded files={["summary.json", "pools/index.json"]}>
             {([summary, index]) => <Overview summary={summary as Summary} index={index as Index} />}

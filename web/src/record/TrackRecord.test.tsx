@@ -71,3 +71,19 @@ test("an unknown pool leads back to the list", async () => {
   expect((await screen.findByRole("alert")).textContent).toContain("could not be loaded");
   expect(screen.getByRole("link", { name: "See all pools" })).toBeTruthy();
 });
+
+test("the status page says how many problems there are", async () => {
+  const checks = [
+    { name: "Late files", ok: true, text: "None." },
+    { name: "Accuracy", ok: null, text: "Too few results." },
+    { name: "Links in the docs", ok: false, text: "Not found: one page." },
+  ];
+  serve({ "status.json": { checked_on: "2027-01-21", model_in_use: "model-2026-12-23", checks } });
+  render(<TrackRecord query="?page=status" />);
+  expect(await screen.findByText(/It found one problem/)).toBeTruthy();
+  expect(screen.getAllByText(/All well|Not known yet|^Problem$/).map((found) => found.textContent)).toEqual([
+    "All well",
+    "Not known yet",
+    "Problem",
+  ]);
+});

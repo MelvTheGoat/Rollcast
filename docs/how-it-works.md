@@ -8,10 +8,30 @@ Each open loan is in one of five groups: on time, or one of four [late bands](gl
 
 We count these moves in the file and turn them into chances. Two things are done to the counts:
 
-- **Mixing.** The counts are mixed with a starting table that has the weight of only 2 loans for each group. It matters when a group is almost empty. If you type in your own table, it has the weight of 50 loans for each group. The result shows how much weight your own loans have.
+- **Mixing.** The counts are mixed with a starting point, so that a group with few loans still gets sensible chances. The result shows how much weight your own loans have.
 - **Order.** With few loans, luck can make a very late group look safer than a less late one. When that happens, the two groups are averaged.
 
 A loan that makes its last planned payment counts as on time, not as an early payoff.
+
+The starting point depends on your settings:
+
+| Starting point | When | Weight |
+|---|---|---|
+| Built-in model | Monthly files. This is the normal case | 40 loans for each group |
+| Your own table | You typed one in | 50 loans for each group |
+| Starter table | Weekly files, or if you switch the model off | 2 loans for each group |
+
+### The built-in model
+
+There are two: one learned from public US car loans, and one from [US small business loans backed by the SBA](data.md). The loan type in your file picks one, and you can pick another in the settings.
+
+The car loan model gives each loan its own chances. It looks at how late the loan is and was, how much was paid lately, the interest rate, credit score, loan age, months left, and the loan against the value of the car. A fact that your file does not have is left empty. The model never uses a place, age, sex or anything else about the person.
+
+The small business model knows only loan age and months left. The SBA files show how a loan ended, but not whether it was late before that.
+
+Your own last six months of moves then correct the model. If your on-time loans fall behind twice as often as the model says, and you have many loans, the forecast follows your loans.
+
+With fewer than three snapshots, a monthly file gets a forecast from the model alone. It is marked as not tested on your loans.
 
 ## 2. Learn how much is paid
 
@@ -21,7 +41,7 @@ If the file has no column for amounts paid, the drop in the balance is used.
 
 ## 3. Learn what comes back after a default
 
-We follow each default seen in the file and add up the money that came in later, month by month, as a share of the balance that failed. If the file shows no such money, we count nothing back and say so. You can type in a share.
+We follow each default seen in the file and add up the money that came in later, month by month, as a share of the balance that failed. With the car loan model, few defaults are mixed with what came back on public car loans. If there is no such guide and the file shows no such money, we count nothing back and say so. You can type in a share.
 
 ## 4. Move the book forward
 
@@ -67,3 +87,5 @@ Three months is a short test. One large default can decide it, so look at the si
 ## 9. Late loans
 
 Late loans are ranked by money at risk in the next step. That is the balance, times the chance that the loan gets worse, times the loss expected if it does. This is not a claim that a call would save that money.
+
+With the car loan model, each late loan also shows up to three reasons. For each reason we give the loan the middle value of your book, for example the middle credit score, and see how much its chance of getting worse falls. The reasons with the biggest effect are shown. They say what the model looked at, not what caused the late payment.

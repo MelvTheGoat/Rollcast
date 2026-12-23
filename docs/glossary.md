@@ -26,6 +26,10 @@ A simple method that a model must beat. If the model does not beat it, the model
 
 One hundredth of one percent. 50 basis points is 0.5%.
 
+## Built-in model
+
+A model that comes with Rollcast and learned from public loans. It fills in what your own history cannot show yet.
+
 ## CECL
 
 The US accounting rule for loan losses. It asks for the loss expected over the whole life of each loan.

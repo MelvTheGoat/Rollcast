@@ -14,3 +14,5 @@ Each record says what was decided, why, and what it costs us. A record is not ch
 10. [How the site is built and served](0010-how-the-site-is-served.md)
 11. [Load car loans from a public copy for now](0011-car-loans-from-a-public-copy.md)
 12. [Use US unemployment as first published, not state figures](0012-first-published-unemployment.md)
+13. [Start from a built-in model](0013-start-from-a-built-in-model.md)
+14. [Ship the models as a small file of trees](0014-a-small-file-of-trees.md)

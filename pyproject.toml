@@ -31,8 +31,20 @@ pipeline = [
     "lxml>=6",
 ]
 
+# Only for the neural network that the model is compared with.
+network = ["torch>=2.9"]
+
 [tool.uv]
 default-groups = ["dev", "pipeline"]
+
+# The normal package brings several GB for graphics cards.
+[[tool.uv.index]]
+name = "torch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "torch-cpu", group = "network" }]
 
 [build-system]
 requires = ["hatchling"]
@@ -66,3 +78,14 @@ filterwarnings = ["error"]
 [[tool.mypy.overrides]]
 module = ["xlsxwriter.*", "lxml.*"]
 ignore_missing_imports = true
+
+# This package is installed only where the neural network is trained.
+[[tool.mypy.overrides]]
+module = ["torch.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["pipeline.sequence"]
+disallow_subclassing_any = false
+disallow_untyped_calls = false
+warn_unused_ignores = false

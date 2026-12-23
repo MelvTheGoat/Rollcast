@@ -41,6 +41,7 @@ PAID_SHARE = 0.1  # loans on time that are paid off
 LATE_SHARE = 0.2  # all other moves of late loans, and loans that become late
 # Some rows are changed to look like a file with less in it, so the model can also work with that.
 HIDE = 0.15  # the chance that one group of facts is hidden
+NOT_KNOWN = -1  # in the last 12 months, for months without a file
 ONE_FILE = 0.2  # the chance that only one month of the loan is known
 HIDDEN_TOGETHER = (
     ("score",),
@@ -59,8 +60,12 @@ class Sample:
     late: float = LATE_SHARE
 
 
-def month_table(facts: pl.DataFrame, months: pl.DataFrame) -> pl.DataFrame:
-    """One row for each loan and month while it is open, with all facts and the next status."""
+def month_table(facts: pl.DataFrame, months: pl.DataFrame, past: bool = False) -> pl.DataFrame:
+    """One row for each loan and month while it is open, with all facts and the next status.
+
+    With "past", each row also holds the last 12 months one by one. Only the neural network that
+    the model is compared with uses them.
+    """
     last = months["month"].max()
     fixed = facts.select(
         "loan",
@@ -118,7 +123,19 @@ def month_table(facts: pl.DataFrame, months: pl.DataFrame) -> pl.DataFrame:
     start = pl.coalesce(pl.col("start"), pl.col("month").min().over("loan"))
     age = (pl.col("month").dt.year() - start.dt.year()) * 12
     age = age + pl.col("month").dt.month() - start.dt.month()
+    share = (pl.col("paid") / (payment * 100) * 10).fill_nan(None).clip(0, 30).round()
+    whole_past = {
+        "past_status": pl.col("status").cast(pl.Int8),
+        "past_paid": share.cast(pl.Int8),
+    }
     return rows.select(
+        *(
+            pl.concat_arr(
+                values.shift(back).over("loan").fill_null(NOT_KNOWN) for back in range(AHEAD)
+            ).alias(name)
+            for name, values in whole_past.items()
+            if past
+        ),
         "loan",
         "month",
         "status",
@@ -196,6 +213,7 @@ def training_rows(table: pl.DataFrame, seed: int, sample: Sample | None = None) 
         "weight",
         *LOAN_FACTS,
         *TIME_FACTS,
+        *(name for name in ("past_status", "past_paid") if name in table.columns),
     )
 
 
@@ -216,6 +234,12 @@ def hide_some(rows: pl.DataFrame, random: np.random.Generator) -> pl.DataFrame:
         "extended_12": pl.lit(None, pl.Float32),
         "months_known": pl.lit(1, pl.Float32),
     }
+    unknown = pl.lit(NOT_KNOWN, pl.Int8)
+    if "past_status" in rows.columns:
+        one_file |= {
+            "past_status": pl.concat_arr(now.cast(pl.Int8), *([unknown] * (AHEAD - 1))),
+            "past_paid": pl.concat_arr([unknown] * AHEAD),
+        }
     single = pl.Series(luck[:, -1] < ONE_FILE)
     return rows.with_columns(
         pl.when(single).then(value).otherwise(pl.col(name)).alias(name)

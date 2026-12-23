@@ -1,0 +1,42 @@
+import datetime as dt
+
+import numpy as np
+import polars as pl
+import pytest
+
+from pipeline.learn import EVERY, FIRST_TEST_YEAR, known_before, part_of, score, table_of_moves
+from pipeline.learn import test_months as months_to_test
+from pipeline.pool_history import month_date, month_number
+from tests.pipeline.fixed_pool import fixed_pool
+
+
+def test_a_model_for_a_year_knows_only_moves_from_before_it() -> None:
+    # The newest file in January 2022 is for November 2021. The move from October to November is
+    # the last one that is known.
+    assert known_before(2022) == dt.date(2021, 11, 1)
+
+
+def test_every_pool_is_in_one_part() -> None:
+    pools = list(range(100, 137))
+    parts = [part_of(pools, part, 5) for part in range(5)]
+    assert sorted(cik for part in parts for cik in part) == pools
+    assert max(map(len, parts)) - min(map(len, parts)) <= 1
+
+
+def test_forecasts_start_when_there_is_history_and_a_model() -> None:
+    first = month_number(dt.date(2018, 6, 1))
+    months = list(months_to_test(fixed_pool(1, first, 40)))
+    assert month_date(months[0]) >= dt.date(FIRST_TEST_YEAR, 1, 1)
+    assert set(np.diff(months)) == {EVERY}
+    young = month_number(dt.date(2023, 1, 1))
+    assert next(months_to_test(fixed_pool(1, young, 40))) >= young + 5
+
+
+def test_the_score_is_lower_for_better_chances() -> None:
+    rows = pl.DataFrame(
+        {"status": [0.0, 0.0, 1.0], "next_status": [0, 1, 1], "weight": [3.0, 1.0, 1.0]}
+    )
+    moves = table_of_moves(rows, rows)
+    assert moves[0].tolist() == pytest.approx([0.75, 0.25, 0, 0, 0, 0, 0])
+    even = np.full((3, 7), 1 / 7)
+    assert score(moves, rows) < score(even, rows) == pytest.approx(np.log(7))

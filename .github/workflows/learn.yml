@@ -1,0 +1,120 @@
+name: Train and test the models
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: learn
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  rows:
+    name: Make rows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: gh release download car-loans --dir work/cars
+      - run: uv run --no-dev --group pipeline python -m pipeline.learn rows --part ${{ matrix.part }} --parts 10
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rows-${{ matrix.part }}
+          path: |
+            work/learn/rows
+            work/learn/recoveries
+          retention-days: 7
+
+  train:
+    name: Train for
+    needs: rows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      matrix:
+        # The last one is for today's forecasts. It cannot be tested yet.
+        year: [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: rows-*
+          path: work/learn
+          merge-multiple: true
+      - run: uv run --no-dev --group pipeline python -m pipeline.learn train --year ${{ matrix.year }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: model-${{ matrix.year }}
+          path: work/learn/models
+          retention-days: 7
+
+  test:
+    name: Test
+    needs: train
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: gh release download car-loans --dir work/cars
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{rows,model}-*"
+          path: work/artifacts
+      - run: |
+          mkdir -p work/learn/models work/learn/recoveries
+          mv work/artifacts/model-*/* work/learn/models/
+          mv work/artifacts/rows-*/recoveries/* work/learn/recoveries/
+          rm -r work/artifacts
+      - run: uv run --no-dev --group pipeline python -m pipeline.learn test --part ${{ matrix.part }} --parts 16
+        env:
+          OMP_NUM_THREADS: 2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tests-${{ matrix.part }}
+          path: work/learn/tests
+          retention-days: 7
+
+  save:
+    name: Save
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write # adds the files to the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: gh release download car-loans --dir work/cars
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: work/artifacts
+      - run: |
+          mkdir -p work/learn/models work/learn/recoveries work/learn/tests
+          mv work/artifacts/model-*/* work/learn/models/
+          mv work/artifacts/rows-*/recoveries/* work/learn/recoveries/
+          mv work/artifacts/tests-*/* work/learn/tests/
+          uv run --no-dev --group pipeline python -m pipeline.learn save
+          gh release view models > /dev/null 2>&1 ||
+            gh release create models --latest=false --title "Models and their tests" --notes "How they were made and tested is in docs/models.md."
+          gh release upload models work/learn/models/* work/learn/recoveries.parquet work/learn/tests.parquet --clobber

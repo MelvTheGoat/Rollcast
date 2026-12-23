@@ -39,7 +39,7 @@ def test_the_causes_add_up_to_the_change_in_the_forecast(path: Path) -> None:
     for change in found["changes"]:
         assert change["now"] == pytest.approx(RESULTS[change["measure"]](now))
         added = sum(cause["amount"] for cause in change["causes"])
-        assert added == pytest.approx(change["now"] - change["before"], abs=0.01)
+        assert added == pytest.approx(change["now"] - change["before"], abs=0.03)
         sizes = [round(abs(cause["amount"]), 2) for cause in change["causes"]]
         assert sizes == sorted(sizes, reverse=True)
 
@@ -50,7 +50,7 @@ def test_a_book_that_only_grows_has_one_cause() -> None:
     old = open_file((HEAD + "".join(_lines(old, "2025-12-31"))).encode(), "book.csv")
     causes = _causes(explain_change(new.checked, old.checked), "cash")
     assert causes["size"] > 0
-    assert abs(causes["lateness"]) < 1e-6 * causes["size"]
+    assert "lateness" not in causes
     assert abs(causes["loans"]) < 0.02 * causes["size"]
 
 

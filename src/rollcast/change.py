@@ -170,10 +170,11 @@ def explain_change(new: CheckedLoans, old: CheckedLoans) -> dict[str, Any]:
                         "amount": amount,
                         "text": _text(name, cause, amount, owed, rate, labels),
                     }
-                    # In whole cents, so that a rounding error never decides between equal causes.
+                    # In whole cents: a rounding error is never a cause and never decides the order.
                     for cause, amount in sorted(
                         amounts.items(), key=lambda item: -round(abs(item[1]), 2)
                     )
+                    if round(abs(amount), 2) > 0
                 ],
             }
         )

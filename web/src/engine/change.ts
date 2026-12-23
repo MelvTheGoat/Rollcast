@@ -175,13 +175,13 @@ export async function explainChange(now: CheckedLoans, before: CheckedLoans): Pr
       totalOf(moved, measure),
       totalOf(last, measure),
     ];
-    const causes = CAUSES.map((id, i): Cause => {
+    const all = CAUSES.map((id, i): Cause => {
       const amount = (points[i + 1] ?? 0) - (points[i] ?? 0);
       return { id, amount, text: textOf(measure, id, amount, was, owed, rate, labels) };
     });
-    // In whole cents, so that a rounding error never decides between two equal causes.
+    // In whole cents, so that a rounding error is never a cause or decides the order.
     const cents = ({ amount }: Cause): number => Math.round(Math.abs(amount) * 100);
-    causes.sort((a, b) => cents(b) - cents(a));
+    const causes = all.filter((cause) => cents(cause) > 0).sort((a, b) => cents(b) - cents(a));
     return { measure, before: points[0] ?? 0, now: points.at(-1) ?? 0, causes };
   });
   return { from: before.reportDate, to: now.reportDate, time_step: settings.time_step, steps: settings.steps, changes };

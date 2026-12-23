@@ -1517,6 +1517,14 @@ dependencies = [
     { name = "polars" },
 ]
 
+[package.optional-dependencies]
+fit = [
+    { name = "xgboost", version = "3.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' and sys_platform == 'darwin'" },
+    { name = "xgboost", version = "3.5.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and sys_platform == 'darwin'" },
+    { name = "xgboost-cpu", version = "3.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' and sys_platform != 'darwin'" },
+    { name = "xgboost-cpu", version = "3.5.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and sys_platform != 'darwin'" },
+]
+
 [package.dev-dependencies]
 dev = [
     { name = "hypothesis" },
@@ -1544,7 +1552,10 @@ requires-dist = [
     { name = "jsonschema", specifier = ">=4.26" },
     { name = "numpy", specifier = ">=2.3" },
     { name = "polars", specifier = ">=2.2" },
+    { name = "xgboost", marker = "sys_platform == 'darwin' and extra == 'fit'", specifier = ">=3.1" },
+    { name = "xgboost-cpu", marker = "sys_platform != 'darwin' and extra == 'fit'", specifier = ">=3.1" },
 ]
+provides-extras = ["fit"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -2094,6 +2105,41 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/d4/a4/bbf89623456fed491a6620fb1983795ae40d3bdd29baa3816895f4047240/urllib3-2.8.1.tar.gz", hash = "sha256:e7d3300530d62cdca7358781619e2d9ec169098e948ec0a2c5bef45b652f6b95", size = 538743, upload-time = "2026-12-15T06:58:42.355Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/2a/6c/4df62db7d535c9b55abf7dfc92f86f15234eb82f7f45ce9ffc2be9f70743/urllib3-2.8.1-py3-none-any.whl", hash = "sha256:12e17a1ecf5a4b92c85b50e43c624b039033bf0ffadb98f77cd8e53fa57b0435", size = 137362, upload-time = "2026-12-15T06:58:41.065Z" },
+]
+
+[[package]]
+name = "xgboost"
+version = "3.2.0"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version < '3.12' and sys_platform == 'darwin'",
+]
+dependencies = [
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" } },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" } },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/91/bb/1eb0242409d22db725d7a88088e6cfd6556829fb0736f9ff69aa9f1e9455/xgboost-3.2.0.tar.gz", hash = "sha256:99b0e9a2a64896cdaf509c5e46372d336c692406646d20f2af505003c0c5d70d", size = 1263936, upload-time = "2026-02-10T11:03:05.542Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2d/49/6e4cdd877c24adf56cb3586bc96d93d4dcd780b5ea1efb32e1ee0de08bae/xgboost-3.2.0-py3-none-macosx_10_15_x86_64.whl", hash = "sha256:2f661966d3e322536d9c448090a870fcba1e32ee5760c10b7c46bac7a342079a", size = 2507014, upload-time = "2026-02-10T10:50:57.44Z" },
+    { url = "https://files.pythonhosted.org/packages/93/f1/c09ef1add609453aa3ba5bafcd0d1c1a805c1263c0b60138ec968f8ec296/xgboost-3.2.0-py3-none-macosx_12_0_arm64.whl", hash = "sha256:eabbd40d474b8dbf6cb3536325f9150b9e6f0db32d18de9914fb3227d0bef5b7", size = 2328527, upload-time = "2026-02-10T10:51:17.502Z" },
+]
+
+[[package]]
+name = "xgboost"
+version = "3.5.0"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version >= '3.15' and sys_platform == 'darwin'",
+    "python_full_version >= '3.12' and python_full_version < '3.15' and sys_platform == 'darwin'",
+]
+dependencies = [
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" } },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ee/a7/31e483896066edb329d87df74b8e6319dce74d6fd9fc7455079fa0337d2e/xgboost-3.5.0.tar.gz", hash = "sha256:fe9fc8385e1857db2aa06c80f5f572295cabed4bf4f8d3ed2bb7b04cc3731926", size = 1238588, upload-time = "2026-12-21T14:24:29.773Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/59/c2/44f8e5bbe9cda95ff18526fece6563f215d7bc843b757fa3f2fb77ba4b2b/xgboost-3.5.0-py3-none-macosx_10_15_x86_64.whl", hash = "sha256:b5140d060cfcf4a4bddbc26675f561473c7763eb6cd7c57bb1bc27549804e750", size = 3012988, upload-time = "2026-12-21T14:23:46.086Z" },
+    { url = "https://files.pythonhosted.org/packages/d2/19/c2f9109e22012de683e5f037a5f0d334318726a012bc12445241a7165c4c/xgboost-3.5.0-py3-none-macosx_12_0_arm64.whl", hash = "sha256:fa76c40f60e556581e9494dd7a4d87532a88493adee7699176d8991bd3b4c977", size = 2648116, upload-time = "2026-12-21T14:23:48.718Z" },
 ]
 
 [[package]]

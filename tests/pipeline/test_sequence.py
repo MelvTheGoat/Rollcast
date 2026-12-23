@@ -7,8 +7,8 @@ import pytest
 pytest.importorskip("torch")
 
 from pipeline.learn import score, table_of_moves
-from pipeline.move_data import LOAN_FACTS, TIME_FACTS
 from pipeline.sequence import chances, train
+from rollcast.built_in import LOAN_FACTS, TIME_FACTS
 
 
 def _rows(count: int, seed: int) -> pl.DataFrame:

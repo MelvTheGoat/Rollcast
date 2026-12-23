@@ -133,7 +133,8 @@ def explain_change(new: CheckedLoans, old: CheckedLoans) -> dict[str, Any]:
     if old.report_date >= new.report_date:
         raise ForecastError("The earlier file must have an earlier report date.")
     settings = new.settings
-    before, after = learn(old.loans, settings), learn(new.loans, settings)
+    own = new.own_model
+    before, after = learn(old.loans, settings, own), learn(new.loans, settings, own)
     if not before.open_loans.height or not after.open_loans.height:
         raise ForecastError("There are no open loans on one of the two dates.")
     first, last = flows(before, settings), flows(after, settings)

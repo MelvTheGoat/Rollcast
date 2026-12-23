@@ -25,6 +25,22 @@ Put `uv run` in front, for example `uv run rollcast check book.csv`. Add `--json
 
 `explain` compares the last two months in one file. If each month is its own file, give the older one with `--before old.csv`.
 
+### Train a model of your own
+
+If you have a year of monthly snapshots or more, Rollcast can train a model on your loans. It needs one more library, about 140 MB with what it brings:
+
+```bash
+uv sync --no-default-groups --extra fit
+uv run rollcast fit book.csv --out own.json
+uv run rollcast forecast book.csv --model own.json
+```
+
+Training starts from the built-in model and learns what is different about your loans. Then the last months are hidden, and both models forecast them. Your own model is saved only if it was better by more than luck. If it was not, nothing is lost: the usual forecast already learns from your loans.
+
+It takes about a minute and a half for 50,000 loans with 24 months on a computer with four cores. Small books rarely gain from it. `--model` works with all commands above, but not on the website. [Decision 21](decisions/0021-own-model.md) says more.
+
+### Exit codes
+
 The exit code tells a script what happened:
 
 | Code | Meaning |

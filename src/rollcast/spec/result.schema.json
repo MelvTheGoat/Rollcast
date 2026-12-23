@@ -267,7 +267,7 @@
             "string",
             "null"
           ],
-          "description": "The built-in model that was mixed with the user's own loans. Empty if none was used."
+          "description": "The model that was mixed with the user's own loans: a built-in one, or \"own\" for one that the user trained. Empty if none was used."
         }
       },
       "description": "How loans move between statuses in one step."

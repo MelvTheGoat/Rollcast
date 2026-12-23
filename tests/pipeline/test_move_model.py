@@ -7,10 +7,11 @@ import polars as pl
 import pytest
 
 from pipeline.model_forecast import RecoveryCurves, forecast_pool
-from pipeline.move_data import LOAN_FACTS, TIME_FACTS, Sample, month_table, training_rows
+from pipeline.move_data import Sample, month_table, training_rows
 from pipeline.move_model import NAMES, SplitModel, chances, raw_scores, table, train
 from pipeline.project import MoneyRates, comes_back, correction, project, thin
 from pipeline.ship_model import pack_model
+from rollcast.built_in import LOAN_FACTS, TIME_FACTS
 from rollcast.trees import Trees
 
 RNG = np.random.default_rng(3)

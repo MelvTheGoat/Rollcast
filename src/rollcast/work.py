@@ -1,11 +1,12 @@
 """The steps shared by the command line, the local API and the tools for AI assistants."""
 
 import datetime as dt
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 from rollcast import spec
+from rollcast.built_in import BuiltIn
 from rollcast.forecast import make_forecast
 from rollcast.loans import CheckedLoans, check_loans
 from rollcast.mapping import Mapping, guess_mapping
@@ -28,6 +29,10 @@ class Opened:
     @property
     def can_forecast(self) -> bool:
         return self.checked.loans is not None
+
+    def with_model(self, model: BuiltIn) -> "Opened":
+        """Use a model that the user trained in place of the built-in one."""
+        return replace(self, checked=replace(self.checked, own_model=model))
 
     def summary(self) -> dict[str, Any]:
         """What was found in the file, with no single loan in it."""

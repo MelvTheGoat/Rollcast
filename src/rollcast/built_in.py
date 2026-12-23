@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cache
 from importlib.resources import files
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -25,6 +26,25 @@ from rollcast.moves import DEFAULT, OPEN, PAID_OFF, Moving, Numbers, status_numb
 from rollcast.settings import Settings
 from rollcast.trees import STATUSES, Trees
 
+# What is known about the loan on the forecast date. Each must be possible to work out from a
+# lender's own file.
+LOAN_FACTS = (
+    "score",
+    "rate",
+    "term",
+    "loan_to_value",
+    "payment_share",
+    "balance_share",
+    "worst_3",
+    "worst_12",
+    "late_months_12",
+    "paid_share_3",
+    "extended_12",
+    "status_at_date",
+    "months_known",
+)
+# What changes with time and is known in advance.
+TIME_FACTS = ("age", "months_left", "months_ahead", "season")
 AHEAD = 12  # the model learned to look this many months ahead
 SCORES = (300, 850)  # the lowest and highest credit score that the model knows
 STATUS = "status"
@@ -77,8 +97,13 @@ class BuiltIn:
 
 @cache
 def load(name: str) -> BuiltIn:
+    return read(name, load_file(name))
+
+
+def load_file(name: str) -> dict[str, Any]:
     text = files("rollcast").joinpath("models", f"{name}.json").read_text(encoding="utf-8")
-    return read(name, json.loads(text))
+    result: dict[str, Any] = json.loads(text)
+    return result
 
 
 def read(name: str, data: Mapping[str, Any]) -> BuiltIn:
@@ -96,17 +121,32 @@ def read(name: str, data: Mapping[str, Any]) -> BuiltIn:
 
 
 MODELS = ("car_loans", "small_business")
+OWN = "own"  # a model that the user trained
 
 
-def choose(settings: Settings, loans: pl.DataFrame) -> BuiltIn | None:
+def choose(settings: Settings, loans: pl.DataFrame, own: BuiltIn | None = None) -> BuiltIn | None:
     """The model for this book. Typed moves and weekly loans do without one."""
     wanted = settings["built_in_model"]
     if wanted == "none" or settings["typed_moves"] is not None or settings["time_step"] != "month":
         return None
+    if own is not None:
+        return own
     if wanted != "auto":
         return load(wanted)
     models = [load(name) for name in MODELS]
     return next((model for model in models if is_same_kind(model, loans)), models[0])
+
+
+class OwnModelError(ValueError):
+    """The file is not a model that Rollcast can read."""
+
+
+def read_own(path: Path) -> BuiltIn:
+    """Read a model that the user trained with `rollcast fit`."""
+    try:
+        return read(OWN, json.loads(path.read_text(encoding="utf-8")))
+    except (ValueError, KeyError, TypeError) as error:
+        raise OwnModelError(f"{path.name} is not a model made with rollcast fit") from error
 
 
 def is_same_kind(model: BuiltIn, loans: pl.DataFrame) -> bool:

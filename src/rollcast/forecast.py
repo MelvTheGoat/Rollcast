@@ -9,6 +9,7 @@ import polars as pl
 
 from rollcast import __version__, spec
 from rollcast.built_in import (
+    OWN,
     BuiltIn,
     LoanMoves,
     choose,
@@ -61,7 +62,7 @@ class Learned:
     facts: pl.DataFrame | None = None
 
 
-def learn(loans: pl.DataFrame, settings: Settings) -> Learned:
+def learn(loans: pl.DataFrame, settings: Settings, own: BuiltIn | None = None) -> Learned:
     """Learn from all rows and take the open loans of the last step."""
     a_year = STEPS_IN_YEAR[settings["time_step"]]
     today = loans.filter((pl.col("period") == 0) & (pl.col("balance") > 0)).sort("loan_id")
@@ -77,7 +78,7 @@ def learn(loans: pl.DataFrame, settings: Settings) -> Learned:
         values("steps_left"),
         values("place"),
     )
-    model = choose(settings, open_loans) if open_loans.height else None
+    model = choose(settings, open_loans, own) if open_loans.height else None
     rows = add_next_values(loans)
     by_loan, facts, curve = None, None, None
     if model is None:
@@ -133,7 +134,7 @@ def make_forecast(checked: CheckedLoans) -> Result:
             "The file has fewer than three snapshots, so there is nothing to learn from. "
             "Add more history, or type in your own chances to move."
         )
-    learned = learn(loans, settings)
+    learned = learn(loans, settings, checked.own_model)
     dates = step_dates(checked.report_date, settings["steps"], settings["time_step"])
     likely = past_range(
         learned.book,
@@ -350,7 +351,9 @@ def _warnings(
     labels = status_labels(settings)
     warnings = []
     if checked.snapshots < 3:
-        source = f"the built-in model, {model.name}" if model else "the chances you typed in"
+        source = "the chances you typed in"
+        if model:
+            source = f"{'your own' if model.id == OWN else 'the built-in'} model, {model.name}"
         warnings.append(f"This result uses only {source}. It has not been tested on your loans.")
     else:
         few = [
@@ -364,7 +367,7 @@ def _warnings(
                 f"Fewer than {engine['few_moves']} moves were seen for these groups, so their "
                 f"chances {so}: {', '.join(few)}."
             )
-    if model and not is_same_kind(model, learned.open_loans):
+    if model and model.id != OWN and not is_same_kind(model, learned.open_loans):
         warnings.append(
             f"The built-in model learned from {model.learned_from}. If your loans are of another "
             "kind, trust your own history more than the model."
@@ -395,14 +398,20 @@ def make_backtest(checked: CheckedLoans) -> tuple[dict[str, Any] | None, str | N
     loans, settings = checked.loans, checked.settings
     if loans is None or checked.report_date is None or not checked.can_test_itself:
         return None, "There is not enough history for a test on your past. It needs six snapshots."
+    own = checked.own_model
     periods = set(loans["period"].unique())
     if not set(range(-2 * HIDDEN + 1, 1)) <= periods:
         return None, "A recent month or week is missing, so the test on your past was skipped."
     day_of = dict(loans.group_by("period").agg(pl.col("snapshot_date").max()).iter_rows())
+    if own and own.trained_to > day_of[-HIDDEN].isoformat()[:7]:
+        return None, (
+            "Your own model has already seen these months, so a test on them would look too good. "
+            "Its file holds the test that was made before it was trained."
+        )
     past = checked.as_of(day_of[-HIDDEN]).loans
     if past is None:
         return None, "The older rows could not be read on their own, so the test was skipped."
-    learned = learn(past, settings)
+    learned = learn(past, settings, own)
     calm = {
         "id": "base",
         "unemployment_change": 0.0,

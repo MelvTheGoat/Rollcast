@@ -19,8 +19,8 @@ import numpy as np
 import polars as pl
 from numpy.typing import NDArray
 
-from pipeline.ship_model import Leaf, Split, Tree, pack, write_model
 from rollcast.moves import DEFAULT, OPEN, PAID_OFF, planned_payments
+from rollcast.pack import Leaf, Split, Tree, pack, write_model
 from rollcast.settings import default_settings
 from rollcast.trees import STATUSES
 

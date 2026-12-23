@@ -11,8 +11,9 @@ import numpy as np
 import polars as pl
 from numpy.typing import NDArray
 
-from pipeline.move_data import AHEAD, LOAN_FACTS, TIME_FACTS, with_time_facts
+from pipeline.move_data import AHEAD, with_time_facts
 from pipeline.move_model import STATUSES, Floats, SplitModel, chances, raw_scores, table
+from rollcast.built_in import LOAN_FACTS, TIME_FACTS
 
 OPEN = 5
 DEFAULT, PAID_OFF = 5, 6

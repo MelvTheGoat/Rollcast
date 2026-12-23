@@ -12,9 +12,11 @@ from pathlib import Path
 from typing import Any
 
 from rollcast import __version__, api, mcp
+from rollcast.built_in import OwnModelError, read_own
 from rollcast.change import explain_change, explain_last_step
 from rollcast.forecast import ForecastError
 from rollcast.mapping import MappingError, load_mapping
+from rollcast.pack import write_model
 from rollcast.reader import ReadError
 from rollcast.report import make_report
 from rollcast.result import Result
@@ -69,6 +71,7 @@ def _parser() -> argparse.ArgumentParser:
     shared.add_argument("file", type=Path, help="loan file: CSV, Excel or Parquet")
     shared.add_argument("--mapping", type=Path, help="saved mapping of the columns")
     shared.add_argument("--settings", type=Path, help="settings file, with only what you change")
+    shared.add_argument("--model", type=Path, help="your own model, made with rollcast fit")
     shared.add_argument("--date", type=_day, help="report date, if the file has no date column")
     shared.add_argument("--json", action="store_true", help="print JSON for other programs")
     check = jobs.add_parser("check", parents=[shared], help="check a loan file")
@@ -80,6 +83,8 @@ def _parser() -> argparse.ArgumentParser:
     explain.add_argument(
         "--before", type=Path, help="an earlier loan file. Without it, the last snapshot is used"
     )
+    train = jobs.add_parser("fit", parents=[shared], help="train a model on your own loans")
+    train.add_argument("--out", type=Path, required=True, help="file for the model, if it is kept")
     report = jobs.add_parser("report", parents=[shared], help="write a report to print")
     report.add_argument("--out", type=Path, required=True, help="web page to write")
     report.add_argument("--late-loans", type=Path, help="CSV file for the list of late loans")
@@ -99,7 +104,7 @@ def _print_json(value: Any) -> None:
 
 
 def _open(options: argparse.Namespace) -> Opened:
-    for path in (options.file, options.mapping, options.settings):
+    for path in (options.file, options.mapping, options.settings, options.model):
         if path is not None and not path.is_file():
             code = CANNOT_READ if path == options.file else WRONG_COMMAND
             raise _CommandError(code, f"There is no file {path}.")
@@ -108,11 +113,12 @@ def _open(options: argparse.Namespace) -> Opened:
         changes = json.loads(options.settings.read_text("utf-8")) if options.settings else None
         if changes is not None and not isinstance(changes, dict):
             raise SettingsError(f"{options.settings.name} must hold one group of settings")
-        return open_file(options.file, options.file.name, mapping, changes, options.date)
+        opened = open_file(options.file, options.file.name, mapping, changes, options.date)
+        return opened.with_model(read_own(options.model)) if options.model else opened
     except json.JSONDecodeError as error:
         message = f"{options.settings.name} is not a JSON file: {error}"
         raise _CommandError(WRONG_COMMAND, message) from error
-    except (MappingError, SettingsError) as error:
+    except (MappingError, SettingsError, OwnModelError) as error:
         raise _CommandError(WRONG_COMMAND, str(error)) from error
     except ReadError as error:
         raise _CommandError(CANNOT_READ, str(error)) from error
@@ -155,6 +161,28 @@ def _explain(options: argparse.Namespace, opened: Opened) -> int:
     return DONE
 
 
+def _fit(options: argparse.Namespace, opened: Opened) -> int:
+    try:
+        # Only this command needs the library that trains models.
+        from rollcast.fit import fit_own, fit_text
+    except ImportError as error:
+        message = 'Training needs one more library. Install it with: pip install "rollcast[fit]"'
+        raise _CommandError(WRONG_COMMAND, message) from error
+    if options.model:
+        raise _CommandError(WRONG_COMMAND, "Training starts from a built-in model, not --model.")
+    try:
+        found = fit_own(opened.checked)
+    except ForecastError as error:
+        raise _CommandError(NOT_ENOUGH, str(error)) from error
+    if found.model is not None:
+        write_model(options.out, found.model)
+    if options.json:
+        _print_json(found.test)
+    else:
+        print(fit_text(found, options.out))
+    return DONE
+
+
 def _run(options: argparse.Namespace) -> int:
     opened = _open(options)
     if options.job == "check":
@@ -169,6 +197,8 @@ def _run(options: argparse.Namespace) -> int:
         raise _CommandError(MUST_FIX, check_text(opened))
     if options.job == "explain":
         return _explain(options, opened)
+    if options.job == "fit":
+        return _fit(options, opened)
     try:
         result = forecast(opened)
     except ForecastError as error:

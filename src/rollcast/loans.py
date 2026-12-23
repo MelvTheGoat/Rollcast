@@ -4,12 +4,13 @@ Every change is counted and listed with its row numbers. Nothing is changed in s
 """
 
 import datetime as dt
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import polars as pl
 
 from rollcast import spec, values
+from rollcast.built_in import BuiltIn
 from rollcast.mapping import Mapping, personal_columns, simple
 from rollcast.reader import ROW, Table
 from rollcast.settings import Settings, default_settings
@@ -66,13 +67,16 @@ class CheckedLoans:
     report_date: dt.date | None = None
     snapshots: int = 0
     source: tuple[Table, Mapping] | None = field(default=None, repr=False)
+    # A model that the user trained. It takes the place of the built-in one.
+    own_model: BuiltIn | None = field(default=None, repr=False)
 
     def as_of(self, date: dt.date) -> "CheckedLoans":
         """Check the same file again with only the rows that were there on an earlier date."""
         if self.source is None:
             raise ValueError("The file is no longer at hand.")
         settings = {**self.settings, "report_date": None}
-        return check_loans(*self.source, settings=settings, report_date=date)
+        found = check_loans(*self.source, settings=settings, report_date=date)
+        return replace(found, own_model=self.own_model)
 
     @property
     def case(self) -> str:

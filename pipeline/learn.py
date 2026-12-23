@@ -35,11 +35,12 @@ from pipeline.model_forecast import RecoveryCurves, fit_to_recent, forecast_pool
 from pipeline.move_data import month_table, training_rows
 from pipeline.move_model import NAMES, Floats, SplitModel, chances, raw_scores, table, train
 from pipeline.pool_history import DEFAULT, TARGETS, History, month_date, month_number
-from pipeline.ship_model import pack_model, write_model
+from pipeline.ship_model import pack_model
 from pipeline.side_by_side import side_by_side
 from pipeline.track_record import OLDEST_DATA
 from pipeline.web import Web
 from rollcast.moves import planned_payments
+from rollcast.pack import write_model
 from rollcast.settings import default_settings
 
 RELEASE = "https://github.com/MelvTheGoat/Rollcast/releases/download"

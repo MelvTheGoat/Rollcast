@@ -14,26 +14,8 @@ import numpy as np
 import polars as pl
 
 from pipeline.car_pool import GONE, GONE_DEFAULT_DAYS, status
+from rollcast.built_in import LOAN_FACTS, TIME_FACTS
 
-# What is known about the loan on the forecast date. Each must be possible to work out from a
-# lender's own file.
-LOAN_FACTS = (
-    "score",
-    "rate",
-    "term",
-    "loan_to_value",
-    "payment_share",
-    "balance_share",
-    "worst_3",
-    "worst_12",
-    "late_months_12",
-    "paid_share_3",
-    "extended_12",
-    "status_at_date",
-    "months_known",
-)
-# What changes with time and is known in advance.
-TIME_FACTS = ("age", "months_left", "months_ahead", "season")
 AHEAD = 12  # the longest look ahead that is learned
 # Parts of the moves that are kept. Every default is kept.
 QUIET_SHARE = 0.01  # loans that stay on time

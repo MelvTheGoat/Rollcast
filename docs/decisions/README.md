@@ -22,3 +22,4 @@ Each record says what was decided, why, and what it costs us. A record is not ch
 18. [When a new model is used](0018-when-a-new-model-is-used.md)
 19. [No neural network for now](0019-no-neural-network.md)
 20. [Ranges with three parts](0020-wider-ranges.md)
+21. [A model of your own starts from the built-in one](0021-own-model.md)

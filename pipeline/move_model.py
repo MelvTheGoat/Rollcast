@@ -18,7 +18,7 @@ import polars as pl
 import xgboost as xgb
 from numpy.typing import NDArray
 
-from pipeline.move_data import LOAN_FACTS, TIME_FACTS
+from rollcast.built_in import LOAN_FACTS, TIME_FACTS
 
 Floats = NDArray[np.float64]
 STATUSES = 7

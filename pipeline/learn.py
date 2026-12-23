@@ -13,8 +13,6 @@ import json
 import sys
 import urllib.error
 from collections.abc import Iterator
-from concurrent.futures import ProcessPoolExecutor
-from multiprocessing import get_context
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +35,7 @@ from pipeline.move_data import month_table, training_rows
 from pipeline.move_model import NAMES, Floats, SplitModel, chances, raw_scores, table, train
 from pipeline.pool_history import DEFAULT, TARGETS, History, month_date, month_number
 from pipeline.ship_model import pack_model, write_model
+from pipeline.side_by_side import side_by_side
 from pipeline.web import Web
 from rollcast.moves import planned_payments
 from rollcast.settings import default_settings
@@ -64,7 +63,10 @@ def pool_files(cik: int, folder: Path) -> tuple[Path, Path]:
     for kind in ("facts", "months"):
         path = folder / f"{kind}-{cik}.parquet"
         if not path.exists():
-            web.save(f"{RELEASE}/car-{kind}/{path.name}", path)
+            try:
+                web.save(f"{RELEASE}/car-{kind}/{path.name}", path)
+            except urllib.error.HTTPError as error:
+                raise FileNotFoundError(f"{path.name} is not in the release: {error}") from None
         paths.append(path)
     return paths[0], paths[1]
 
@@ -241,15 +243,15 @@ def ship(out: Path, year: int, path: Path) -> None:
     )
 
 
-def _each(ciks: list[int], work: Any, workers: int) -> Iterator[Any]:
+def _each(function: Any, ciks: list[int], values: Any, workers: int) -> Iterator[Any]:
     """Run the pools side by side in new processes. A missing file stops only its own pool."""
-    with ProcessPoolExecutor(workers, get_context("spawn"), max_tasks_per_child=5) as runner:
-        jobs = {cik: runner.submit(*work(cik)) for cik in ciks}
-        for cik, job in jobs.items():
-            try:
-                yield job.result()
-            except urllib.error.HTTPError as error:
-                print(f"::warning::pool {cik}: {error}", flush=True)
+    for place, found in side_by_side(function, [values(cik) for cik in ciks], workers):
+        if isinstance(found, FileNotFoundError):
+            print(f"::warning::pool {ciks[place]}: {found}", flush=True)
+        elif isinstance(found, BaseException):
+            raise found
+        else:
+            yield found
 
 
 def main() -> int:
@@ -277,14 +279,14 @@ def main() -> int:
     if options.job == "rows":
         for name in ("rows", "recoveries", "payments", "files"):
             (out / name).mkdir(parents=True, exist_ok=True)
-        done = sum(_each(ciks, lambda cik: (make_rows, cik, data, out), 3))
+        done = sum(_each(make_rows, ciks, lambda cik: (cik, data, out), 3))
         print(f"{len(ciks)} pools gave {done} rows")
         return 0
     histories = {history.cik: history for history in load_histories(data)}
     results: list[tuple[Any, ...]] = []
     mine = [cik for cik in ciks if cik in histories]
     models, files = out / "models", out / "files"
-    for part in _each(mine, lambda c: (test_pool, histories[c], data, models, files), 2):
+    for part in _each(test_pool, mine, lambda c: (histories[c], data, models, files), 2):
         results += part
         print(len(results), "results", flush=True)
     names = ["cik", "made", "method", "target", "horizon", "forecast", "actual"]

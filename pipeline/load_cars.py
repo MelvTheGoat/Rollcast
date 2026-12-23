@@ -10,8 +10,6 @@ import json
 import os
 import sys
 import traceback
-from concurrent.futures import ProcessPoolExecutor, as_completed
-from multiprocessing import get_context
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +17,7 @@ import polars as pl
 
 from pipeline.car_copy import Source, find_pools, read_filings
 from pipeline.car_pool import clean_pool
+from pipeline.side_by_side import side_by_side
 from pipeline.web import Web
 
 AGENT = "rollcast"
@@ -75,20 +74,14 @@ def load(sources: list[Source], out: Path, workers: int) -> int:
     for name in ("facts", "months", "totals", "moves", "notes"):
         (out / name).mkdir(parents=True, exist_ok=True)
     failed = 0
-    # New processes give their memory back after a few pools.
-    with ProcessPoolExecutor(workers, get_context("spawn"), max_tasks_per_child=4) as runner:
-        jobs = {runner.submit(load_pool, source, out): source for source in sources}
-        for job in as_completed(jobs):
-            source = jobs[job]
-            try:
-                entry = job.result()
-                print(
-                    f"{source.name}: {entry['loans']} loans, to {entry['last_month']}", flush=True
-                )
-            except Exception:
-                failed += 1
-                print(f"::warning::{source.name} could not be loaded", flush=True)
-                traceback.print_exc()
+    for place, entry in side_by_side(load_pool, [(source, out) for source in sources], workers):
+        name = sources[place].name
+        if isinstance(entry, BaseException):
+            failed += 1
+            print(f"::warning::{name} could not be loaded", flush=True)
+            traceback.print_exception(entry)
+        else:
+            print(f"{name}: {entry['loans']} loans, to {entry['last_month']}", flush=True)
     return failed
 
 

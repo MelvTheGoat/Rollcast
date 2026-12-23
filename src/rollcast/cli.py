@@ -166,7 +166,9 @@ def _fit(options: argparse.Namespace, opened: Opened) -> int:
         # Only this command needs the library that trains models.
         from rollcast.fit import fit_own, fit_text
     except ImportError as error:
-        message = 'Training needs one more library. Install it with: pip install "rollcast[fit]"'
+        message = (
+            "Training needs one more library. In the Rollcast folder, run: uv sync --extra fit"
+        )
         raise _CommandError(WRONG_COMMAND, message) from error
     if options.model:
         raise _CommandError(WRONG_COMMAND, "Training starts from a built-in model, not --model.")

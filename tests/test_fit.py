@@ -2,6 +2,7 @@
 
 import datetime as dt
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -81,6 +82,17 @@ def test_training_needs_a_year(tmp_path: Path, capsys: pytest.CaptureFixture[str
     code = cli.main(["fit", str(book), "--out", str(tmp_path / "own.json")])
     assert code == cli.NOT_ENOUGH
     assert "at least 12 monthly snapshots. This file has 8" in capsys.readouterr().err
+
+
+def test_without_the_library_it_says_what_to_do(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delitem(sys.modules, "rollcast.fit", raising=False)
+    monkeypatch.setitem(sys.modules, "xgboost", None)
+    book = _book(tmp_path / "book.csv", 3, odd=False)
+    code = cli.main(["fit", str(book), "--out", str(tmp_path / "own.json")])
+    assert code == cli.WRONG_COMMAND
+    assert "uv sync --extra fit" in capsys.readouterr().err
 
 
 def test_a_file_that_is_not_a_model_is_refused(

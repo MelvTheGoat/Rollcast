@@ -44,8 +44,8 @@ def test_check_says_what_was_found(run: Run) -> None:
     assert "Same loan twice" in out
 
 
-def test_forecast_gives_the_shared_result_format(run: Run) -> None:
-    code, out, _ = run("forecast", SAMPLE, "--json")
+def test_forecast_gives_the_shared_result_format(run: Run, tmp_path: Path) -> None:
+    code, out, _ = run("forecast", _book(tmp_path / "book.csv", 7), "--json")
     assert code == DONE
     assert result_problems(json.loads(out)) == []
 
@@ -54,17 +54,31 @@ def test_forecast_gives_the_shared_result_format(run: Run) -> None:
     ("job", "words"),
     [("forecast", "Total"), ("provision", "Stage 3"), ("backtest", "Simple method")],
 )
-def test_text_for_people(run: Run, job: str, words: str) -> None:
-    code, out, _ = run(job, SAMPLE)
+def test_text_for_people(run: Run, tmp_path: Path, job: str, words: str) -> None:
+    code, out, _ = run(job, _book(tmp_path / "book.csv", 7))
     assert code == DONE
     assert words in out
 
 
+def test_explain_compares_with_the_last_snapshot_or_an_earlier_file(
+    run: Run, tmp_path: Path
+) -> None:
+    old, new = _book(tmp_path / "old.csv", 4), _book(tmp_path / "new.csv", 6)
+    code, out, _ = run("explain", new)
+    assert code == DONE
+    assert "from 2026-05-28 to 2026-06-28" in out
+    code, out, _ = run("explain", new, "--before", old, "--json")
+    assert code == DONE
+    assert json.loads(out)["from"] == "2026-04-28"
+    assert run("explain", old, "--before", new)[0] == NOT_ENOUGH
+
+
 def test_settings_and_mapping_files_are_used(run: Run, tmp_path: Path) -> None:
     settings, mapping = tmp_path / "settings.json", tmp_path / "mapping.json"
+    book = _book(tmp_path / "book.csv", 4)
     settings.write_text('{"steps": 3, "provision": {"style": "cecl"}}')
-    assert run("check", SAMPLE, "--save-mapping", mapping)[0] == DONE
-    code, out, _ = run("forecast", SAMPLE, "--settings", settings, "--mapping", mapping, "--json")
+    assert run("check", book, "--save-mapping", mapping)[0] == DONE
+    code, out, _ = run("forecast", book, "--settings", settings, "--mapping", mapping, "--json")
     result: dict[str, Any] = json.loads(out)
     assert code == DONE
     assert len(result["scenarios"][0]["steps"]) == 3

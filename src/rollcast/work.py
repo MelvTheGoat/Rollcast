@@ -168,3 +168,19 @@ def _notes(result: Result) -> list[str]:
     return (
         ["", *(f"Note: {warning}" for warning in result["warnings"])] if result["warnings"] else []
     )
+
+
+def change_text(found: dict[str, Any]) -> str:
+    """The three largest causes of each change."""
+    names = {"cash": "Cash", "net_loss": "Net loss", "provision": "Provision"}
+    lines = [
+        f"What changed from {found['from']} to {found['to']}, "
+        f"for the next {found['steps']} {found['time_step']}s"
+    ]
+    for change in found["changes"]:
+        gain = change["now"] - change["before"]
+        lines.append(f"{names[change['measure']]}: {change['now']:,.0f} ({gain:+,.0f})")
+        lines += [
+            f"  {cause['amount']:>+14,.0f}  {cause['text']}" for cause in change["causes"][:3]
+        ]
+    return "\n".join(lines)

@@ -1,15 +1,18 @@
 """The command `rollcast`. The exit code says how it went, so other programs can use it."""
 
 import argparse
+import contextlib
 import csv
 import datetime as dt
 import json
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from rollcast import __version__
+from rollcast import __version__, api, mcp
+from rollcast.change import explain_change, explain_last_step
 from rollcast.forecast import ForecastError
 from rollcast.mapping import MappingError, load_mapping
 from rollcast.reader import ReadError
@@ -19,6 +22,7 @@ from rollcast.settings import SettingsError
 from rollcast.work import (
     Opened,
     backtest_text,
+    change_text,
     check_text,
     forecast,
     forecast_text,
@@ -72,9 +76,21 @@ def _parser() -> argparse.ArgumentParser:
     jobs.add_parser("forecast", parents=[shared], help="cash, defaults and losses for each step")
     jobs.add_parser("provision", parents=[shared], help="money to set aside for losses")
     jobs.add_parser("backtest", parents=[shared], help="hide the last three steps and test")
+    explain = jobs.add_parser("explain", parents=[shared], help="why the forecast has changed")
+    explain.add_argument(
+        "--before", type=Path, help="an earlier loan file. Without it, the last snapshot is used"
+    )
     report = jobs.add_parser("report", parents=[shared], help="write a report to print")
     report.add_argument("--out", type=Path, required=True, help="web page to write")
     report.add_argument("--late-loans", type=Path, help="CSV file for the list of late loans")
+    serve = jobs.add_parser("serve", help="run the local web API")
+    serve.add_argument("--host", default="127.0.0.1", help="address, only this computer by default")
+    serve.add_argument("--port", type=int, default=8765)
+    mcp = jobs.add_parser("mcp", help="give an AI assistant tools, through any MCP client")
+    mcp.add_argument("--folder", type=Path, required=True, help="the only folder it may read")
+    mcp.add_argument(
+        "--show-loans", action="store_true", help="also let it see single loans and their IDs"
+    )
     return parser
 
 
@@ -121,6 +137,24 @@ def _save_late_loans(result: Result, path: Path) -> None:
             )
 
 
+def _explain(options: argparse.Namespace, opened: Opened) -> int:
+    try:
+        if options.before:
+            earlier = _open(
+                argparse.Namespace(**{**vars(options), "file": options.before, "date": None})
+            )
+            found = explain_change(opened.checked, earlier.checked)
+        else:
+            found = explain_last_step(opened.checked)
+    except ForecastError as error:
+        raise _CommandError(NOT_ENOUGH, str(error)) from error
+    if options.json:
+        _print_json(found)
+    else:
+        print(change_text(found))
+    return DONE
+
+
 def _run(options: argparse.Namespace) -> int:
     opened = _open(options)
     if options.job == "check":
@@ -133,6 +167,8 @@ def _run(options: argparse.Namespace) -> int:
         return DONE if opened.can_forecast else MUST_FIX
     if not opened.can_forecast:
         raise _CommandError(MUST_FIX, check_text(opened))
+    if options.job == "explain":
+        return _explain(options, opened)
     try:
         result = forecast(opened)
     except ForecastError as error:
@@ -157,9 +193,34 @@ def _run(options: argparse.Namespace) -> int:
     return DONE
 
 
+def _serve(options: argparse.Namespace) -> int:
+    try:
+        server = api.Server(options.host, options.port, os.environ.get("ROLLCAST_TOKEN"))
+    except (ValueError, OSError) as error:
+        raise _CommandError(WRONG_COMMAND, str(error)) from error
+    with server:
+        print(f"Listening on http://{options.host}:{server.server_port}", file=sys.stderr)
+        with contextlib.suppress(KeyboardInterrupt):
+            server.serve_forever()
+    return DONE
+
+
+def _mcp(options: argparse.Namespace) -> int:
+    try:
+        tools = mcp.Tools(options.folder, options.show_loans)
+    except OSError as error:
+        raise _CommandError(WRONG_COMMAND, f"The folder cannot be used: {error}") from error
+    mcp.serve(tools)
+    return DONE
+
+
 def main(arguments: Sequence[str] | None = None) -> int:
     options = _parser().parse_args(arguments)
     try:
+        if options.job == "serve":
+            return _serve(options)
+        if options.job == "mcp":
+            return _mcp(options)
         return _run(options)
     except _CommandError as error:
         print(error, file=sys.stderr)

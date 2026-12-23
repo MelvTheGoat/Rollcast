@@ -2,6 +2,7 @@
 // It runs in a web worker, so the page stays smooth. Nothing here uses the network.
 
 import { forecastCsv, groupsCsv, lateLoansCsv, loansCsv, settingsFile, workbook } from "./export/files.ts";
+import { explainLastStep, type Explained } from "./engine/change.ts";
 import { measureGroups, readGroups, type Comparison } from "./engine/contact.ts";
 import { hasModel } from "./engine/builtIn.ts";
 import { makeForecast, prepare, type Prepared, type Result } from "./engine/forecast.ts";
@@ -93,6 +94,12 @@ export class Tool {
     this.prepared ??= await prepare(this.checked);
     this.result = await makeForecast(this.checked, this.prepared);
     return this.result;
+  }
+
+  /** Why the forecast is not the same as at the snapshot before. */
+  async explain(): Promise<Explained> {
+    if (!this.checked || !this.result) throw new Error("Make a forecast first.");
+    return explainLastStep({ ...this.checked, settings: this.result.settings });
   }
 
   /** The late loans in two random groups, as a file. */

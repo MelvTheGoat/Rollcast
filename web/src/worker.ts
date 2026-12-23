@@ -1,5 +1,6 @@
 // Runs the tool away from the page, so the page never freezes.
 
+import type { Explained } from "./engine/change.ts";
 import type { Comparison } from "./engine/contact.ts";
 import { doTask, setHelpers, type Helper, type Task } from "./engine/crew.ts";
 import type { Result } from "./engine/forecast.ts";
@@ -13,6 +14,7 @@ export interface Jobs {
   check: { ask: { mapping: Mapping; reportDate: string | null; settings: Settings | null }; answer: Checked };
   forecast: { ask: { settings: Settings }; answer: Result };
   download: { ask: { kind: Download }; answer: Blob };
+  explain: { ask: object; answer: Explained };
   split: { ask: { oneIn: number }; answer: Blob };
   measure: { ask: { file: File }; answer: Comparison };
 }
@@ -76,6 +78,8 @@ function run(ask: Ask): unknown {
       return tool.check(ask.mapping, ask.reportDate, ask.settings);
     case "forecast":
       return tool.forecast(ask.settings);
+    case "explain":
+      return tool.explain();
     case "split":
       return tool.split(ask.oneIn);
     case "measure":

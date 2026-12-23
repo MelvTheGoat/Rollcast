@@ -55,4 +55,4 @@ A model is only useful if it beats simple methods. We compare it with three of t
 
 - It has learned from loans in public car loan pools. Loans that a bank keeps, or loans in other countries, may behave in another way.
 - It has seen one large shock, in 2020, when lenders and the state helped borrowers. It has not seen a long recession.
-- It does not know why a borrower pays or not. So it cannot say that a call or a letter would have changed the result. For that, use the [random group test](how-it-works.md#10-does-contact-help).
+- It does not know why a borrower pays or not. So it cannot say that a call or a letter would have changed the result. For that, use the [random group test](how-it-works.md#11-does-contact-help).

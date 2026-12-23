@@ -90,7 +90,19 @@ Late loans are ranked by money at risk in the next step. That is the balance, ti
 
 With the car loan model, each late loan also shows up to three reasons. For each reason we give the loan the middle value of your book, for example the middle credit score, and see how much its chance of getting worse falls. The reasons with the biggest effect are shown. They say what the model looked at, not what caused the late payment.
 
-## 10. Does contact help?
+## 10. Why a forecast changed
+
+The forecast is made twice: once with what was known at the last snapshot, and once with what is known now. Then we go from the old one to the new one in five steps and change one part at a time:
+
+1. **Size.** More or less money is owed.
+2. **Lateness.** More or fewer loans are late.
+3. **The loans.** Their rates, age, time left or past are different.
+4. **The moves.** Loans now fall behind, catch up or pay off more or less often.
+5. **Recoveries.** More or less comes back after a default.
+
+What each step changes is the size of that cause, so the five always add up to the whole change. We show the three largest. The order of the steps is fixed. Another order would give slightly different sizes, because the causes also work together.
+
+## 11. Does contact help?
 
 A loan file cannot show whether a call brings money in. Some borrowers would have paid anyway. A fair test needs two groups that differ only by chance.
 

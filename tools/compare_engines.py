@@ -22,6 +22,7 @@ from typing import Any
 
 import polars as pl
 
+from rollcast.change import explain_last_step
 from rollcast.forecast import ForecastError, make_forecast
 from rollcast.loans import check_loans
 from rollcast.mapping import guess_mapping
@@ -231,6 +232,11 @@ def run_python(path: Path) -> Any:
         found["result"] = make_forecast(checked)
     except ForecastError as error:
         found["error"] = str(error)
+    else:
+        try:
+            found["change"] = explain_last_step(checked)
+        except ForecastError as error:
+            found["change"] = str(error)
     return json.loads(json.dumps(found))
 
 

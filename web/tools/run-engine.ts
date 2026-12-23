@@ -4,6 +4,7 @@
 
 import { existsSync, openAsBlob, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { explainLastStep } from "../src/engine/change.ts";
 import { makeForecast } from "../src/engine/forecast.ts";
 import { checkLoans, type Loans } from "../src/engine/loans.ts";
 import { guessMapping } from "../src/engine/mapping.ts";
@@ -42,7 +43,9 @@ async function run(path: string, name: string): Promise<unknown> {
       loans: checked.loans && listLoans(checked.loans),
     };
     try {
-      return { ...found, result: await makeForecast(checked) };
+      const result = await makeForecast(checked);
+      const change = await explainLastStep(checked).catch((error: unknown) => (error as Error).message);
+      return { ...found, result, change };
     } catch (error) {
       return { ...found, error: (error as Error).message };
     }

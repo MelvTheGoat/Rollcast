@@ -163,6 +163,13 @@ test("a weekly file without history asks for the user's own numbers", async ({ p
   await expect(page.getByText(/The rest comes from the numbers you typed in/)).toBeVisible();
 });
 
+test("the page explains what changed since the last snapshot", async ({ page }) => {
+  await openSample(page);
+  await page.getByRole("button", { name: "Explain what changed since the last snapshot" }).click();
+  await expect(page.getByRole("heading", { name: /^What changed since 2026-/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Provision: .*before/ })).toBeVisible();
+});
+
 test("late loans can be split into two random groups and compared later", async ({ page }) => {
   const open = async (months: number): Promise<void> => {
     await page.goto("/");

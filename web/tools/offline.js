@@ -5,8 +5,30 @@ const NAME = `rollcast-${__VERSION__}`;
 const FILES = __FILES__;
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(NAME).then((cache) => cache.addAll(FILES)));
+  event.waitUntil(save());
 });
+
+async function save() {
+  const cache = await caches.open(NAME);
+  const one = async (file) => {
+    const answer = await fetch(file);
+    if (!answer.ok) throw new Error(`${file}: ${answer.status}`);
+    // Some hosts send "page.html" on to "page". A browser does not open a saved answer that was
+    // sent on, so only its content is kept.
+    await cache.put(file, new Response(await answer.blob(), { headers: answer.headers }));
+  };
+  await Promise.all(FILES.map(one));
+}
+
+/** The saved copy of a page, also if its address has no ".html" or has something after a "?". */
+async function savedPage(cache, address) {
+  const { origin, pathname } = new URL(address);
+  for (const page of [pathname, `${pathname}.html`]) {
+    const saved = await cache.match(origin + page, { ignoreVary: true });
+    if (saved) return saved;
+  }
+  return (await cache.match("./", { ignoreVary: true })) ?? Response.error();
+}
 
 self.addEventListener("activate", (event) => {
   const clean = async () => {
@@ -28,7 +50,7 @@ self.addEventListener("fetch", (event) => {
       try {
         return await fetch(request);
       } catch {
-        return (await cache.match(request, { ignoreVary: true })) ?? (await cache.match("./", { ignoreVary: true })) ?? Response.error();
+        return savedPage(cache, request.url);
       }
     }
     return (await cache.match(request, { ignoreVary: true })) ?? fetch(request);

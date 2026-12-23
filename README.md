@@ -2,6 +2,8 @@
 
 A free tool that forecasts loan defaults, losses and collections cash from a loan file.
 
+**Use it here: [rollcast.pages.dev](https://rollcast.pages.dev).** It opens in the browser and needs no account. See also the [track record](https://rollcast.pages.dev/track-record).
+
 **Status: being built.** The lender tool and the track record pages work in the browser. The first public forecasts for US car loan pools are saved, and will be scored when the real numbers arrive. The table below shows what works.
 
 ## What it will do

@@ -140,6 +140,18 @@ test("the tool works with the internet switched off", async ({ page, context }) 
   await expect(page.getByText("Sample data.")).toHaveCount(0);
 });
 
+test("without internet, the track record says so and does not show the tool", async ({ page, context }) => {
+  await page.goto("/");
+  await expect(page.getByText(/switch off your internet now/)).toBeVisible();
+  await context.setOffline(true);
+  // Some hosts drop the ".html".
+  for (const address of ["/track-record.html", "/track-record", "/track-record?pool=1"]) {
+    await page.goto(address);
+    await expect(page.getByRole("alert")).toContainText("there is no internet");
+    await expect(page.getByRole("heading", { name: "1. Choose your loan file" })).toHaveCount(0);
+  }
+});
+
 test("the workbook that is saved is a real Excel file", async ({ page }) => {
   await openSample(page);
   const waiting = page.waitForEvent("download");

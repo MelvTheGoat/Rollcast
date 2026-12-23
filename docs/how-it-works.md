@@ -1,0 +1,69 @@
+# How it works
+
+This page follows one forecast from the loan file to the totals. Every rule here is in the code under [`src/rollcast`](../src/rollcast), and small examples worked out by hand are in [`engine.json`](../tests/cases/engine.json).
+
+## 1. Learn how loans move
+
+Each open loan is in one of five groups: on time, or one of four [late bands](glossary.md#late-band). In the next month or week it can stay, move to another group, default, or be paid off.
+
+We count these moves in the file and turn them into chances. Two things are done to the counts:
+
+- **Mixing.** The counts are mixed with a starting table that has the weight of only 2 loans for each group. It matters when a group is almost empty. If you type in your own table, it has the weight of 50 loans for each group. The result shows how much weight your own loans have.
+- **Order.** With few loans, luck can make a very late group look safer than a less late one. When that happens, the two groups are averaged.
+
+A loan that makes its last planned payment counts as on time, not as an early payoff.
+
+## 2. Learn how much is paid
+
+For each kind of move we compare what was paid with what was due. A loan that goes from 60 days late to on time has made about three payments. The days alone tell us that, and the amounts in the file correct it.
+
+If the file has no column for amounts paid, the drop in the balance is used.
+
+## 3. Learn what comes back after a default
+
+We follow each default seen in the file and add up the money that came in later, month by month, as a share of the balance that failed. If the file shows no such money, we count nothing back and say so. You can type in a share.
+
+## 4. Move the book forward
+
+Each loan is moved forward one step at a time. For each group we keep the chance that the loan is there and the balance expected there. Then:
+
+- Cash is principal, interest and recoveries.
+- Net loss is defaults less recoveries.
+- The opening balance less principal and defaults is always the closing balance. A test checks this on random books.
+
+A loan that is late does not build up extra interest on its missed payments. A lender that charges late fees or interest on interest will collect a little more than we show.
+
+## 5. A better or worse economy
+
+Each [scenario](glossary.md#scenario) sets how far unemployment rises. It reaches its peak after 12 months, stays there for 12 and is back after another 24.
+
+By default, one extra point of unemployment raises defaults over two years by about 15%. [Decision 8](decisions/0008-unemployment-effect.md) says where that comes from. The table of moves changes so that loans fall behind more often. A worse economy can never lower losses. A test checks this too.
+
+## 6. The likely range
+
+The forecast is run 200 times. Each run picks past months from your file at random and lets the book move as it did in those months. The spread gives the range.
+
+This covers luck and the changes seen in your file. It does not cover an economy that your file has never seen, so treat the range as the narrowest fair one. It needs at least three moves in the history.
+
+## 7. The provision
+
+The [provision](glossary.md#provision) is the money to set aside for losses.
+
+- **IFRS 9.** Stage 1 loans count the loss from loans that fail in the next 12 months. Stages 2 and 3 count the loss over the whole life of the loan.
+- **CECL.** Every loan counts the loss over its whole life.
+
+For stage 1, a loan fails when it reaches the stage 3 line, which is 90 days late at most. Its loss is counted in full, even if the default itself comes later. If the stage 3 line falls inside a late band, the next band is used.
+
+Later losses are turned into today's money at the loan's own rate. Each scenario is worked out on its own, and the results are added with their weights.
+
+Loans that are in default but still on the books are in stage 3. Their provision is the balance less the money that is still expected back.
+
+## 8. The test on your own past
+
+With six or more months, the last three are hidden. The file is checked again as it was before them, a forecast is made, and it is compared with what happened. Next to it is a simple method: the average of the three months before.
+
+Three months is a short test. One large default can decide it, so look at the size of the error and not only at who won.
+
+## 9. Late loans
+
+Late loans are ranked by money at risk in the next step. That is the balance, times the chance that the loan gets worse, times the loss expected if it does. This is not a claim that a call would save that money.

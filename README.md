@@ -2,7 +2,7 @@
 
 A free tool that forecasts loan defaults, losses and collections cash from a loan file.
 
-**Status: being built.** The loan file format and its checks work. There is no forecast to try yet. The table below shows what works.
+**Status: being built.** The forecast works from Python. The website is not ready yet. The table below shows what works.
 
 ## What it will do
 
@@ -27,22 +27,23 @@ It is made to work in any country and any currency.
 |---|---|
 | Project setup and checks | Done |
 | Loan file format, checks and sample files | Done, in Python |
-| Forecast engine in Python | Next |
-| Forecast engine in the browser | Not started |
+| Forecast engine in Python | Done, using your own loan history |
+| Forecast engine in the browser | Next |
 | Lender tool on the website | Not started |
 | Car loan data and public forecasts | Not started |
 | Trained models | Not started |
 | Command line, local API, Docker and MCP server | Not started |
 
-## Check a loan file today
+## Try it today
 
-You need [uv](https://docs.astral.sh/uv/). This reads a sample file, matches its columns and lists the problems:
+You need [uv](https://docs.astral.sh/uv/). This reads a sample file, checks it, and prints the cash and net loss expected each month:
 
 ```bash
 git clone https://github.com/MelvTheGoat/Rollcast
 cd Rollcast
 uv run python - <<'END'
 from pathlib import Path
+from rollcast.forecast import make_forecast
 from rollcast.loans import check_loans
 from rollcast.mapping import guess_mapping
 from rollcast.reader import read_table
@@ -51,10 +52,14 @@ table = read_table(Path("web/public/samples/sample-car-loans.csv"))
 checked = check_loans(table, guess_mapping(table).mapping)
 for problem in checked.problems:
     print(problem.level, problem.check, problem.count, problem.rows[:5])
+result = make_forecast(checked)
+for step in result["scenarios"][0]["steps"]:
+    print(step["date"], round(step["cash"]["value"]), round(step["net_loss"]["value"]))
+print("provision", round(result["provision"]["total"]))
 END
 ```
 
-To use your own file, change the path. [The loan file](docs/loan-file.md) says which columns you need.
+To use your own file, change the path. [The loan file](docs/loan-file.md) says which columns you need. A forecast needs at least three months of history.
 
 ## Results
 
@@ -74,12 +79,14 @@ make
 
 ## Known limits
 
-- It cannot forecast anything yet.
+- It learns only from your own history so far. There are no trained models yet.
+- The likely range covers only what your own file has seen. See [how it works](docs/how-it-works.md#6-the-likely-range).
 - One file must use one currency, and loans must have an end date. See [more limits](docs/loan-file.md#known-limits).
 - The built-in models will learn from US car loans and US small business loans. If your loans are different, the result page will say so.
 
 ## Docs
 
+- [How it works](docs/how-it-works.md): from the loan file to the totals
 - [The loan file](docs/loan-file.md): columns, checks and sample files
 - [Settings](docs/settings.md): what you can change
 - [Result format](docs/result-format.md): what comes out

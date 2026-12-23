@@ -14,7 +14,7 @@ import polars as pl
 
 from pipeline.backtest import HORIZONS, errors, load_histories, on_the_same_windows
 from pipeline.pool_history import TARGETS, History, month_date
-from pipeline.ranges import RANGE, SIZES, with_past_errors
+from pipeline.ranges import CORRECTS_ITSELF, RANGE, SIZES, with_past_errors
 
 RELEASES = "https://github.com/MelvTheGoat/Rollcast/releases"
 COMMAND = "uv run python -m pipeline.results --data work/cars --tests work/learn/tests.parquet"
@@ -170,11 +170,11 @@ def write(data: Path, tests: Path, scores: Path | None, models: Path | None) -> 
     order = [name for name in NAMES if name in rows["method"].unique().to_list()]
     best = pick_best(rows)
     found = errors(rows)
-    simple = "average_moves"
+    # The model is compared with the simple method that does best.
+    simple = pick_best(rows.filter(pl.col("method") != "model"))["net_losses"]
     mine = "model" if "model" in order else best["net_losses"]
-    shown = [mine, simple] if mine != simple else [simple, "last_three_months"]
+    shown = [mine, simple] if mine != simple else [simple, "average_moves"]
     inside = coverage(rows)
-    raw = errors(rows.with_columns(forecast=pl.col("raw")))
     gain = provision_gain(rows, balances_when_made(histories, rows), mine, simple)
     pools, windows = rows["cik"].n_unique(), rows.select("cik", "made").unique().height
     months = rows["made"].to_list()
@@ -191,9 +191,10 @@ def write(data: Path, tests: Path, scores: Path | None, models: Path | None) -> 
         "total. A gap counts in full, whether the forecast was too high or too low. Smaller is "
         "better. The best method is in bold. [How the simple methods "
         "work](models.md#simple-methods).",
-        "If a method was usually too low or too high in the past, its forecast is corrected by "
-        "that share. Only results that were known at the time are used, and every method gets this "
-        "correction. The numbers without it are further down.",
+        "If a simple method was usually too low or too high in the past, its forecast is "
+        "corrected by that share. Only results that were known at the time are used. The Rollcast "
+        "model does not get this correction, because it already learns from the last months of "
+        "each pool. [Further down](#the-correction) are the numbers the other way around.",
         "## Errors",
     ]
     for target in TARGETS:
@@ -211,9 +212,13 @@ def write(data: Path, tests: Path, scores: Path | None, models: Path | None) -> 
         "A range from past errors cannot know about a kind of year that has never happened. In "
         "2020 and 2021 there were only a few years of filings to learn from, and then came the "
         "pandemic, help from the state and high car prices.",
-        "## Without the correction",
-        "The same errors, if past errors are not used to correct the forecasts.",
-        *(f"**{TITLES[target]}**\n\n{main_table(raw, target, order)}" for target in TARGETS),
+        "## The correction",
+        "The errors with and without the correction from past errors, for every method. The "
+        "numbers that count above are marked with a star.",
+        *(
+            f"**{TITLES[target]}**\n\n{_correction_table(rows, target, order)}"
+            for target in TARGETS
+        ),
         "## By year",
         "Six months ahead. The year is the one in which the forecast was made.",
         split_table(rows, "year", "Year", shown, 6, lambda y: str(y)),
@@ -268,6 +273,25 @@ def _money_text(gain: dict[str, float], mine: str, simple: str) -> str:
         f"{_inside(simple)} method it was {gain['simple']:,.0f} USD away. So the first one was "
         f"{abs(closer):,.0f} USD {word} the real loss."
     )
+
+
+def _correction_table(rows: pl.DataFrame, target: str, methods: list[str]) -> str:
+    mine = rows.filter(pl.col("target") == target)
+    lines = []
+    for column, words in (("raw", "without"), ("with_correction", "with")):
+        found = errors(mine.with_columns(forecast=pl.col(column)))
+        for method in methods:
+            here = dict(
+                found.filter(pl.col("method") == method)
+                .select("horizon", "error_percent")
+                .iter_rows()
+            )
+            counts = (method == CORRECTS_ITSELF) == (column == "raw")
+            star = "\\*" if counts else ""
+            lines.append(
+                [f"{NAMES[method]}, {words}{star}", *(_percent(here.get(h)) for h in HORIZONS)]
+            )
+    return markdown(["Method", "1 month", "3 months", "6 months", "12 months"], sorted(lines))
 
 
 def _coverage_table(inside: pl.DataFrame, best: dict[str, str]) -> str:

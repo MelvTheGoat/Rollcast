@@ -4,7 +4,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from pipeline.ranges import range_factors, widened, with_past_errors
+from pipeline.ranges import PastErrors, range_factors, widened, with_past_errors
 from pipeline.results import coverage, markdown, pick_best, split_table
 
 START = 2020 * 12
@@ -64,7 +64,7 @@ def test_tables_mark_the_best_number() -> None:
 
 
 def test_a_method_that_is_always_too_low_is_corrected() -> None:
-    rows = _rows(3, {"model": 0.05}).with_columns(actual=pl.col("actual") * 2)
+    rows = _rows(3, {"average_moves": 0.05}).with_columns(actual=pl.col("actual") * 2)
     found = with_past_errors(rows)
     assert found.filter(pl.col("made") < START + 12)["forecast"].to_list()[0] == 100
     later = found.filter(pl.col("made") >= START + 12)
@@ -105,3 +105,25 @@ def test_wider_ranges_never_give_negative_cash_or_defaults() -> None:
 def test_too_few_results_do_not_change_the_range() -> None:
     rows = with_past_errors(_rows(2, {"model": 0.2}, pools=5))
     assert range_factors(rows).height == 0
+
+
+def test_the_model_is_not_corrected_twice() -> None:
+    rows = _rows(3, {"model": 0.05}).with_columns(actual=pl.col("actual") * 1.1)
+    later = with_past_errors(rows).filter(pl.col("made") >= START + 12)
+    assert later["forecast"].unique().to_list() == [100]
+    assert later["with_correction"].mean() == pytest.approx(110, rel=0.03)
+    assert (later["low"] <= 100).all()
+    assert (later["high"] > 105).all()
+
+
+def test_today_uses_the_same_rules_as_the_test_on_past_years() -> None:
+    rows = _rows(3, {"model": 0.2, "average_moves": 0.3})
+    last = START + 36
+    now = rows.filter(pl.col("made") == START).with_columns(made=pl.lit(last, pl.Int64))
+    # A month without results that are known yet, so only the older years count.
+    found = with_past_errors(pl.concat([rows, now])).filter(pl.col("made") == last)
+    past = PastErrors.learn(rows)
+    for row in found.to_dicts():
+        value, ends = past.apply(row["method"], row["target"], 1, 100.0, 100.0)
+        assert value == pytest.approx(row["forecast"])
+        assert ends == pytest.approx((row["low"], row["high"]))

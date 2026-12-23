@@ -4,9 +4,15 @@ It works in two steps, and both use only results that were known at the time:
 
 1. Look at what the results were for each 1 forecast. The middle one corrects the forecast, and the
    values that held 80% of the results give the range.
-2. Look back at the ranges that step 1 gave in earlier years. If they held less than 80% of the
-   results, make the new ranges wider by the factor that would have been right.
+2. Look back at the ranges of earlier years. If they held less than 80% of the results, make the
+   new ranges wider by the factor that would have been right.
+
+The model gets the range but not the correction. It already corrects itself with the last months of
+each pool. The results page also shows the errors the other way around.
 """
+
+from dataclasses import dataclass
+from typing import Any
 
 import polars as pl
 
@@ -16,6 +22,7 @@ SIZES = (30.0, 300.0)  # expected defaults that split small, middle and large
 ENOUGH = 100  # results before past ranges can be judged
 WIDEST = 5.0
 KEYS = ("method", "target", "horizon")
+CORRECTS_ITSELF = "model"
 
 
 def size_group(defaults: pl.Expr) -> pl.Expr:
@@ -67,9 +74,19 @@ def corrected(rows: pl.DataFrame, ratios: pl.DataFrame) -> pl.DataFrame:
         .with_columns(pl.coalesce(name, f"{name}_all").alias(name) for name in ends)
         .with_columns(
             raw=raw,
-            forecast=raw * pl.col("middle").fill_null(1.0),
+            with_correction=raw * pl.col("middle").fill_null(1.0),
             low=raw * pl.col("low"),
             high=raw * pl.col("high"),
+        )
+        .with_columns(
+            forecast=pl.when(pl.col("method") == CORRECTS_ITSELF)
+            .then("raw")
+            .otherwise("with_correction")
+        )
+        # The forecast is always inside its range.
+        .with_columns(
+            low=pl.when(pl.col("low").is_not_null()).then(pl.min_horizontal("low", "forecast")),
+            high=pl.when(pl.col("high").is_not_null()).then(pl.max_horizontal("high", "forecast")),
         )
         .drop("group", "middle", *(f"{name}_all" for name in ends))
     )
@@ -107,30 +124,50 @@ def widened(rows: pl.DataFrame, factors: pl.DataFrame) -> pl.DataFrame:
     )
 
 
+def _first_step(rows: pl.DataFrame) -> pl.DataFrame:
+    """Step 1 for each year, as it would have been done when that year began."""
+    rows = rows.with_columns(year=pl.col("made") // 12)
+    return pl.concat(
+        corrected(rows.filter(pl.col("year") == year), past_ratios(known_before(rows, year * 12)))
+        for year in rows["year"].unique().sort().to_list()
+    )
+
+
 def with_past_errors(rows: pl.DataFrame) -> pl.DataFrame:
     """Do both steps for each year of the test, as they would have been done then."""
-    rows = rows.with_columns(year=pl.col("made") // 12)
-    years = rows["year"].unique().sort().to_list()
-    first_step = pl.concat(
-        corrected(rows.filter(pl.col("year") == year), past_ratios(known_before(rows, year * 12)))
-        for year in years
-    )
+    first = _first_step(rows)
     return pl.concat(
-        widened(
-            first_step.filter(pl.col("year") == year),
-            range_factors(known_before(first_step, year * 12)),
-        )
-        for year in years
+        widened(first.filter(pl.col("year") == year), range_factors(known_before(first, year * 12)))
+        for year in first["year"].unique().sort().to_list()
     )
 
 
-def for_today(rows: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame]:
-    """The ratios and the range factors from all results so far."""
-    years = (rows["made"] // 12).unique().to_list()
-    judged = pl.concat(
-        corrected(
-            rows.filter(pl.col("made") // 12 == year), past_ratios(known_before(rows, year * 12))
+@dataclass(frozen=True)
+class PastErrors:
+    """What all results so far say about forecasts that are made today."""
+
+    ratios: dict[tuple[Any, ...], dict[str, Any]]
+    factors: dict[tuple[Any, ...], float]
+
+    @classmethod
+    def learn(cls, rows: pl.DataFrame) -> "PastErrors":
+        factors = range_factors(_first_step(rows)).select(*KEYS, "factor")
+        return cls(
+            {tuple(r[k] for k in (*KEYS, "group")): r for r in past_ratios(rows).to_dicts()},
+            {tuple(row[:3]): row[3] for row in factors.iter_rows()},
         )
-        for year in years
-    )
-    return past_ratios(rows), range_factors(judged)
+
+    def apply(
+        self, method: str, target: str, horizon: int, raw: float, defaults: float
+    ) -> tuple[float, tuple[float, float] | None]:
+        """The forecast and its range. `defaults` is the number that the method expects."""
+        group = sum(defaults >= size for size in SIZES)
+        key = (method, target, horizon)
+        past = self.ratios.get((*key, group)) or self.ratios.get((*key, ALL_SIZES))
+        if past is None:
+            return raw, None
+        value = raw if method == CORRECTS_ITSELF else raw * past["middle"]
+        factor = self.factors.get(key, 1.0)
+        low = value - factor * (value - min(raw * past["low"], value))
+        high = value + factor * (max(raw * past["high"], value) - value)
+        return value, (low if target == "net_losses" else max(low, 0.0), high)

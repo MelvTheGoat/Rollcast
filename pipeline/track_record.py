@@ -20,7 +20,7 @@ from numpy.typing import NDArray
 from pipeline.backtest import HORIZONS, LONGEST, SMALL_POOL, left_over, load_histories
 from pipeline.baselines import Snapshot
 from pipeline.pool_history import TARGETS, History, month_date, month_number
-from pipeline.ranges import ALL_SIZES, KEYS, RANGE, SIZES, for_today
+from pipeline.ranges import RANGE, PastErrors
 
 FOLDER = Path("track-record/forecasts")
 START = "0" * 64
@@ -63,19 +63,7 @@ def make(
     first = month_number(day)
     snapshot = Snapshot(histories, first - 1)
     # Old results can be used only if they were known, and all of ours are from the past.
-    ratios, factors = for_today(tests)
-    wider = {tuple(row[:3]): row[3] for row in factors.select(*KEYS, "factor").iter_rows()}
-    spread = {
-        (row["method"], row["target"], row["horizon"], row["group"]): row
-        for row in ratios.to_dicts()
-    }
-    unknown = {"low": None, "middle": 1.0, "high": None}
-
-    def past(method: str, target: str, horizon: int, defaults: float) -> dict[str, Any]:
-        group = sum(defaults >= size for size in SIZES)
-        everyone = spread.get((method, target, horizon, ALL_SIZES), unknown)
-        return spread.get((method, target, horizon, group), everyone)
-
+    past = PastErrors.learn(tests)
     pools = []
     for pool in sorted(snapshot.pools, key=lambda p: p.cik):
         skip = first - pool.last - 1
@@ -100,22 +88,16 @@ def make(
                 sums, defaults = np.cumsum(found[target]), np.cumsum(found["defaults"])
                 values = []
                 for horizon in HORIZONS:
-                    ratio = past(name, target, horizon, float(defaults[horizon - 1]))
-                    raw = float(sums[horizon - 1])
-                    middle = raw * ratio["middle"]
-                    values.append(_short(middle))
-                    if name != method:
-                        continue
-                    if ratio["low"] is None:
-                        ranges.append(None)
-                        continue
-                    factor = wider.get((name, target, horizon), 1.0)
-                    low, high = (
-                        middle + factor * (raw * ratio[end] - middle) for end in ("low", "high")
+                    value, ends = past.apply(
+                        name,
+                        target,
+                        horizon,
+                        float(sums[horizon - 1]),
+                        float(defaults[horizon - 1]),
                     )
-                    if target != "net_losses":
-                        low = max(low, 0.0)
-                    ranges.append([_short(low), _short(high)])
+                    values.append(_short(value))
+                    if name == method:
+                        ranges.append([_short(end) for end in ends] if ends else None)
                 centred[name] = values
             entry[target] = {
                 "method": method,

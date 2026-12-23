@@ -1,0 +1,122 @@
+name: Load car loans
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Load only pools with this text in their name
+        default: ""
+  schedule:
+    - cron: "17 3 20,27 * *" # most pools file around the 15th of the month
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-cars
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  plan:
+    name: Find new and changed pools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # makes the release that holds the data
+    outputs:
+      parts: ${{ steps.plan.outputs.parts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Make sure the releases are there
+        run: |
+          make_release() {
+            gh release view "$1" > /dev/null 2>&1 ||
+              gh release create "$1" --latest=false --title "$2" --notes "$3"
+          }
+          about="Made from public SEC filings. What each column means is in docs/data.md."
+          make_release car-loans "Data: car loan pools" "Totals, moves and checks for each pool and month. $about"
+          make_release car-facts "Data: car loan facts" "One file for each pool, one row for each loan. $about"
+          make_release car-months "Data: car loan months" "One file for each pool, one row for each loan and month. $about"
+      - id: plan
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          mkdir -p work/old
+          gh release download car-loans --pattern pools.json --dir work/old || true
+          uv run --no-dev --group pipeline python -m pipeline.load_cars plan \
+            --done work/old/pools.json --parts 20 --only "$ONLY"
+          count=$(jq '.parts | length' work/plan.json)
+          echo "parts=$(jq -nc --argjson n "$count" '[range($n)]')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plan
+          path: work/plan.json
+          retention-days: 5
+
+  load:
+    name: Load
+    needs: plan
+    if: needs.plan.outputs.parts != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: write # adds the files to the release
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: work
+      - run: uv run --no-dev --group pipeline python -m pipeline.load_cars load --part ${{ matrix.part }}
+      - name: Save the loans
+        run: |
+          gh release upload car-facts work/cars/facts/*.parquet --clobber
+          gh release upload car-months work/cars/months/*.parquet --clobber
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: part-${{ matrix.part }}
+          path: |
+            work/cars/totals
+            work/cars/moves
+            work/cars/notes
+          retention-days: 5
+
+  join:
+    name: Join and check
+    needs: load
+    if: ${{ !cancelled() && needs.load.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    permissions:
+      contents: write # adds the files to the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: part-*
+          path: work/cars
+      - run: |
+          mkdir -p work/old
+          gh release download car-loans --dir work/old || true
+          uv run --no-dev --group pipeline python -m pipeline.load_cars join --old work/old
+      - name: Check the pools
+        env:
+          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
+        run: uv run --no-dev --group pipeline python -m pipeline.check_cars
+      - run: gh release upload car-loans work/joined/* --clobber

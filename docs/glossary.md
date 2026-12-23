@@ -106,6 +106,10 @@ A small program that gives an AI assistant tools to work with. MCP is short for 
 
 A copy of the loan list as it was at the end of one month.
 
+## Neural network
+
+A model made of many small sums in layers. It can find patterns by itself, but it is hard to say why it gives an answer.
+
 ## Net loss
 
 Money lost on defaults, less money recovered later.

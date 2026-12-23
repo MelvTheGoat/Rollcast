@@ -24,11 +24,15 @@ The economy is not one of the facts. The filings start in 2017, and in those yea
 
 **Order.** With all else equal, a loan that is later can never come out safer. If the trees say so because of luck, the two groups are averaged.
 
-**Money.** The model gives chances. How much is paid with each move, and what comes back after a default, are averages from the same public loans.
+**Money.** The model gives chances. How much is paid with each move, and what comes back after a default, are averages from the same public loans. For the forecasts of public pools, both are fitted to the last six months of the pool.
 
 ## Your own loans
 
 A new user gets the public model as it is. As your own history grows, your own moves correct it. [How the correction works](how-it-works.md#the-built-in-model).
+
+## A second model that is not used
+
+We also trained a small [neural network](glossary.md#neural-network) that reads the last 12 months of each loan one by one. It learns from the same loans and is scored on the same months. It would replace the model above only if it were clearly better, because it is harder to explain and slower in a browser. The scores are in [Results](results.md).
 
 ## Small business loans
 

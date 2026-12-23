@@ -32,7 +32,7 @@ It is made to work in any country and any currency.
 | Lender tool in the browser | Done, with your own loan history and two built-in models |
 | Car loan data | Done: 503 pools and 30 million loans. [Details](docs/car-loan-data.md) |
 | Public forecasts | First ones saved on 23 December 2026. [Track record](docs/track-record.md) |
-| Trained models | In work. The car loan model that comes with the tool learned from 24 pools only |
+| Trained models | Done: a car loan model that learned from all pools we use, and one for small business loans. [Models](docs/models.md) |
 | Command line, local API, Docker and MCP server | Done. [Run it yourself](docs/run-it-yourself.md) |
 | Pages for the track record, monitoring | Not started |
 
@@ -69,7 +69,7 @@ It also runs as a [local API, in Docker, or as a tool for an AI assistant](docs/
 
 ## Results
 
-[Results](docs/results.md) is written by a script. It shows how forecasts did in past months, by lender and by year, and how often the real number fell inside the range. For now it holds the simple methods. A trained model must beat them on months it never saw. If it does not, the page will say so.
+[Results](docs/results.md) is written by a script. It shows how forecasts did in past months, by lender and by year, next to three simple methods that many lenders use. It also shows how often the real number fell inside the range, and where the model does worse than a simple method.
 
 ## Run the checks yourself
 

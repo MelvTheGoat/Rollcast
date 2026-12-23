@@ -1,0 +1,534 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Rollcast result",
+  "$defs": {
+    "amount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "low",
+        "high"
+      ],
+      "properties": {
+        "value": {
+          "type": "number",
+          "description": "The forecast."
+        },
+        "low": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Low end of the range. Empty if there is no range yet."
+        },
+        "high": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "High end of the range. Empty if there is no range yet."
+        }
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "rollcast_version",
+    "book",
+    "case",
+    "warnings",
+    "problems",
+    "settings",
+    "moves",
+    "scenarios",
+    "provision",
+    "backtest",
+    "late_loans"
+  ],
+  "properties": {
+    "version": {
+      "const": 1,
+      "description": "Version of this format."
+    },
+    "rollcast_version": {
+      "type": "string",
+      "description": "Version of Rollcast that made the result."
+    },
+    "book": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "report_date",
+        "time_step",
+        "currency",
+        "loans",
+        "balance",
+        "snapshots"
+      ],
+      "properties": {
+        "report_date": {
+          "type": "string",
+          "description": "The date the forecast starts from.",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "time_step": {
+          "type": "string",
+          "description": "Length of one step.",
+          "enum": [
+            "month",
+            "week"
+          ]
+        },
+        "currency": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Currency code, if known."
+        },
+        "loans": {
+          "type": "integer",
+          "description": "Open loans on the report date.",
+          "minimum": 0
+        },
+        "balance": {
+          "type": "number",
+          "description": "Money owed on the report date by open loans."
+        },
+        "snapshots": {
+          "type": "integer",
+          "description": "Number of months or weeks in the file.",
+          "minimum": 1
+        }
+      },
+      "description": "What was in the file."
+    },
+    "case": {
+      "type": "string",
+      "description": "How the moves were found. no_history: one or two snapshots. some_history: three or more. full_history: a model was trained on the user's own machine.",
+      "enum": [
+        "no_history",
+        "some_history",
+        "full_history"
+      ]
+    },
+    "warnings": {
+      "type": "array",
+      "description": "Things the reader must know, in plain words.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "problems": {
+      "type": "array",
+      "description": "What the checks found.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "check",
+          "level",
+          "column",
+          "count",
+          "rows",
+          "balance",
+          "detail"
+        ],
+        "properties": {
+          "check": {
+            "type": "string",
+            "description": "Name of the check in checks.json."
+          },
+          "level": {
+            "type": "string",
+            "description": "How serious it is.",
+            "enum": [
+              "stop",
+              "left_out",
+              "changed",
+              "note"
+            ]
+          },
+          "column": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The column it is about."
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many rows, or how many columns or dates if it is not about rows.",
+            "minimum": 1
+          },
+          "rows": {
+            "type": "array",
+            "description": "Row numbers in the file, at most the first 100.",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxItems": 100
+          },
+          "balance": {
+            "type": "number",
+            "description": "Money owed in these rows. Each loan is counted once, at its latest row."
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Extra detail, such as the column name or the date."
+          }
+        }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "description": "The settings used. See settings.schema.json."
+    },
+    "moves": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "statuses",
+        "chance",
+        "seen",
+        "own_weight"
+      ],
+      "properties": {
+        "statuses": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "on_time",
+              "late_1",
+              "late_2",
+              "late_3",
+              "late_4",
+              "default",
+              "paid_off"
+            ]
+          },
+          "minItems": 7,
+          "maxItems": 7,
+          "description": "Order of the rows and columns."
+        },
+        "chance": {
+          "type": "array",
+          "description": "Chance to move from the row status to the column status in one step. Each row adds up to 1.",
+          "minItems": 7,
+          "maxItems": 7,
+          "items": {
+            "type": "array",
+            "minItems": 7,
+            "maxItems": 7,
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "seen": {
+          "type": "array",
+          "description": "How many moves were seen in the user's own file, in the same layout.",
+          "minItems": 7,
+          "maxItems": 7,
+          "items": {
+            "type": "array",
+            "minItems": 7,
+            "maxItems": 7,
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "own_weight": {
+          "type": "number",
+          "description": "How much weight the user's own loans have. 1 means only their own.",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "description": "How loans move between statuses in one step."
+    },
+    "scenarios": {
+      "type": "array",
+      "description": "One forecast for each path of the economy.",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "steps"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Same id as in the settings."
+          },
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "date",
+                "cash",
+                "principal",
+                "interest",
+                "recoveries",
+                "defaults",
+                "default_count",
+                "net_loss",
+                "balance"
+              ],
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "description": "Last day of the step.",
+                  "format": "date",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "cash": {
+                  "$ref": "#/$defs/amount",
+                  "description": "Cash from borrowers, including early payoffs and recoveries."
+                },
+                "principal": {
+                  "type": "number",
+                  "description": "Part of the cash that pays down open loans."
+                },
+                "interest": {
+                  "type": "number",
+                  "description": "Part of the cash that is interest."
+                },
+                "recoveries": {
+                  "$ref": "#/$defs/amount",
+                  "description": "Part of the cash that comes from loans that defaulted before."
+                },
+                "defaults": {
+                  "$ref": "#/$defs/amount",
+                  "description": "Balance of the loans that default in this step."
+                },
+                "default_count": {
+                  "type": "number",
+                  "description": "Expected number of loans that default in this step."
+                },
+                "net_loss": {
+                  "$ref": "#/$defs/amount",
+                  "description": "Defaults less recoveries in this step. Below zero when recoveries are larger."
+                },
+                "balance": {
+                  "type": "number",
+                  "description": "Money still owed by open loans at the end of the step."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "provision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "style",
+        "total",
+        "groups",
+        "by_scenario"
+      ],
+      "properties": {
+        "style": {
+          "type": "string",
+          "description": "The accounting style.",
+          "enum": [
+            "ifrs9",
+            "cecl"
+          ]
+        },
+        "total": {
+          "type": "number",
+          "description": "Money to set aside, over all scenarios with their weights."
+        },
+        "groups": {
+          "type": "array",
+          "description": "The total split by stage, or one group called all for cecl.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "loans",
+              "balance",
+              "provision"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The group.",
+                "enum": [
+                  "stage_1",
+                  "stage_2",
+                  "stage_3",
+                  "all"
+                ]
+              },
+              "loans": {
+                "type": "integer",
+                "description": "Number of loans.",
+                "minimum": 0
+              },
+              "balance": {
+                "type": "number",
+                "description": "Money owed."
+              },
+              "provision": {
+                "type": "number",
+                "description": "Money to set aside."
+              }
+            }
+          }
+        },
+        "by_scenario": {
+          "type": "array",
+          "description": "The total if that scenario alone had full weight.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "provision"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Scenario id."
+              },
+              "provision": {
+                "type": "number",
+                "description": "Money to set aside."
+              }
+            }
+          }
+        }
+      },
+      "description": "Money to set aside for losses."
+    },
+    "backtest": {
+      "description": "The test on the user's own past. Empty with fewer than six snapshots.",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "hidden_steps",
+            "rows"
+          ],
+          "properties": {
+            "hidden_steps": {
+              "type": "integer",
+              "description": "How many of the latest steps were hidden.",
+              "minimum": 1
+            },
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "date",
+                  "measure",
+                  "forecast",
+                  "actual",
+                  "simple_method"
+                ],
+                "properties": {
+                  "date": {
+                    "type": "string",
+                    "description": "Last day of the step.",
+                    "format": "date",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "measure": {
+                    "type": "string",
+                    "description": "What was forecast.",
+                    "enum": [
+                      "cash",
+                      "defaults",
+                      "net_loss"
+                    ]
+                  },
+                  "forecast": {
+                    "type": "number",
+                    "description": "What the forecast said."
+                  },
+                  "actual": {
+                    "type": "number",
+                    "description": "What happened."
+                  },
+                  "simple_method": {
+                    "type": "number",
+                    "description": "What the simple method said."
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "late_loans": {
+      "type": "array",
+      "description": "Late loans, most money at risk first.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "loan_id",
+          "days_late",
+          "balance",
+          "at_risk",
+          "reasons"
+        ],
+        "properties": {
+          "loan_id": {
+            "type": "string",
+            "description": "Loan ID from the file."
+          },
+          "days_late": {
+            "type": "number",
+            "description": "Days late on the report date."
+          },
+          "balance": {
+            "type": "number",
+            "description": "Money owed."
+          },
+          "at_risk": {
+            "type": "number",
+            "description": "Loss expected if nothing changes: the chance of a default in the next step times the balance."
+          },
+          "reasons": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "type": "string"
+            },
+            "description": "Main causes in plain words."
+          }
+        }
+      }
+    }
+  }
+}

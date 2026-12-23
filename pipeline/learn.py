@@ -79,7 +79,10 @@ def make_rows(cik: int, data: Path, out: Path) -> int:
     rows = training_rows(whole, seed=cik).with_columns(cik=pl.lit(cik, pl.Int32))
     rows.write_parquet(out / "rows" / f"{cik}.parquet", compression="zstd")
     lender = str(totals["lender"][0])
-    money_by_move(whole).write_parquet(out / "payments" / f"{cik}.parquet")
+    middle = pl.read_parquet(facts_path)["score"].median()
+    money_by_move(whole).with_columns(
+        cik=pl.lit(cik, pl.Int32), middle_score=pl.lit(middle, pl.Float64)
+    ).write_parquet(out / "payments" / f"{cik}.parquet")
     recoveries(months, totals).with_columns(
         cik=pl.lit(cik, pl.Int32), lender=pl.lit(lender)
     ).write_parquet(out / "recoveries" / f"{cik}.parquet")

@@ -17,6 +17,7 @@ web/node_modules/ready: web/package-lock.json
 check: text python web
 
 text: .venv/ready
+	uv run python -m tools.write_docs --check
 	uv run python -m tools.check_text
 
 python: .venv/ready

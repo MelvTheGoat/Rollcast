@@ -6,3 +6,5 @@ Each record says what was decided, why, and what it costs us. A record is not ch
 2. [Take economic data from its publishers, not from FRED](0002-economic-data-without-fred.md)
 3. [Use the Apache 2.0 licence](0003-apache-licence.md)
 4. [Keep Python and the website in one repo](0004-one-repo.md)
+5. [Keep the rules for the loan file in shared JSON files](0005-one-set-of-rules.md)
+6. [When is a loan in default](0006-when-is-a-loan-in-default.md)

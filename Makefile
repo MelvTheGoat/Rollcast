@@ -24,7 +24,7 @@ python: .venv/ready
 	uv run ruff format --check .
 	uv run ruff check .
 	uv run mypy
-	uv run pytest -q
+	uv run pytest -q -n auto
 
 web: web-lint web-test web-e2e
 

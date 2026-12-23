@@ -28,7 +28,7 @@ The economy is not one of the facts. The filings start in 2017, and in those yea
 
 ## Your own loans
 
-A new user gets the public model as it is. As your own history grows, your own moves correct it. [How the correction works](how-it-works.md#the-built-in-model).
+A new user gets the public model as it is. As your own history grows, your own moves correct it. [How the correction works](how-it-works.md#the-built-in-model). With a year of history or more, you can also [train a model of your own](run-it-yourself.md#train-a-model-of-your-own) on your computer. It is kept only if it is better.
 
 ## A second model that is not used
 

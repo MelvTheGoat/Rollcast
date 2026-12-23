@@ -262,6 +262,11 @@ def _totals(rows: pl.DataFrame, known: pl.DataFrame) -> pl.DataFrame:
             (pl.col("end") == REMOVED).sum().alias("removed"),
             (pl.col("end") == GONE).sum().alias("gone"),
             pl.col("balance").filter(pl.col("end") == GONE).sum().alias("gone_balance"),
+            (pl.col("opening").fill_null(0) - pl.col("balance_before"))
+            .abs()
+            .sum()
+            .round(2)
+            .alias("jump"),
             gap.filter(pl.col("start_owed") > 0).abs().sum().round(2).alias("gap"),
             *(
                 late.filter(opened).is_between(low, high).sum().alias(f"late_{name}")
@@ -278,7 +283,10 @@ def _totals(rows: pl.DataFrame, known: pl.DataFrame) -> pl.DataFrame:
         )
         .sort("month")
     )
-    return totals.join(known, on="month")
+    # After a missing month, a row holds the losses and payoffs of more than one month.
+    before = pl.col("month").shift(1)
+    follows = (before == pl.col("month").dt.offset_by("-1mo")).fill_null(False)
+    return totals.with_columns(follows=follows).join(known, on="month")
 
 
 def status() -> pl.Expr:

@@ -18,25 +18,22 @@ from pipeline.sec import list_forms, report_text, sec_web
 from pipeline.web import Web
 
 INSIDE_LIMIT = 0.01  # of the balance at the start of the month
-MONTHS_NEEDED = 0.9  # share of months that must pass
+MONTHS_NEEDED = 0.9  # share of months that must pass. One bad month is always allowed
 
 
 def inside_checks(totals: pl.DataFrame) -> pl.DataFrame:
     """For each pool, the share of months whose own numbers add up."""
-    months = totals.sort("cik", "month").with_columns(
-        first=pl.col("month") == pl.col("month").min().over("cik"),
-        follows=pl.col("month").shift(1).over("cik") == pl.col("month").dt.offset_by("-1mo"),
-    )
-    start = pl.col("opening").clip(1)
-    chain = (pl.col("opening") - pl.col("balance_before")).abs() / start <= INSIDE_LIMIT
+    start = pl.max_horizontal("opening", "balance_before").clip(1)
+    chain = pl.col("jump") / start <= INSIDE_LIMIT
     explained = pl.col("gap") / start <= INSIDE_LIMIT
+    # A month after a missing one cannot be compared with the month before.
     return (
-        months.filter(~pl.col("first"))
+        totals.filter("follows")
         .group_by("cik")
         .agg(
             pl.len().alias("months"),
-            chain.filter("follows").mean().fill_null(1.0).alias("chain"),
-            explained.mean().alias("explained"),
+            chain.sum().alias("chain"),
+            explained.sum().alias("explained"),
         )
         .sort("cik")
     )
@@ -70,9 +67,10 @@ def verdicts(inside: pl.DataFrame, lender: pl.DataFrame | None) -> dict[str, dic
         reasons = []
         if row["months"] < 3:
             reasons.append("fewer than three months after the first")
-        if row["chain"] < MONTHS_NEEDED:
+        allowed = max(1, int(row["months"] * (1 - MONTHS_NEEDED)))
+        if row["months"] - row["chain"] > allowed:
             reasons.append("the balance does not carry over from month to month")
-        if row["explained"] < MONTHS_NEEDED:
+        if row["months"] - row["explained"] > allowed:
             reasons.append("payments and charge-offs do not explain the balance")
         compared = 0
         if lender is not None and lender.height:

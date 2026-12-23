@@ -132,17 +132,33 @@ def test_the_moves_are_counted_with_their_money(pool: Pool) -> None:
     }
 
 
+def test_months_after_a_missing_month_are_marked() -> None:
+    jan, _, mar, apr = MONTHS
+    pool = clean_pool(
+        [
+            filing(1, loans(jan, open_loan("A", 1000, 100), open_loan("B", 500, 0))),
+            filing(2, loans(mar, open_loan("A", 800, 100), open_loan("B", 500, 0))),
+            filing(3, loans(apr, open_loan("A", 700, 100), open_loan("B", 500, 0))),
+        ]
+    )
+    assert pool.notes["missing_months"] == ["2023-02"]
+    assert pool.totals["follows"].to_list() == [False, False, True]
+    # No move is counted across the missing month.
+    assert pool.moves["month"].unique().to_list() == [apr]
+    inside = inside_checks(pool.totals.with_columns(cik=pl.lit(7)))
+    assert inside.rows() == [(7, 1, 1, 1)]
+
+
 def test_a_pool_is_used_only_if_its_numbers_add_up(pool: Pool) -> None:
-    totals = pool.totals.with_columns(cik=pl.lit(7))
-    inside = inside_checks(totals)
-    assert inside.select("months", "chain").row(0) == (3, pytest.approx(2 / 3))
-    assert verdicts(inside, None)["7"]["reasons"] == [
-        "the balance does not carry over from month to month",
-        "payments and charge-offs do not explain the balance",
-    ]
-    good = totals.with_columns(balance_before="opening", gap=pl.lit(0.0))
+    totals = pl.concat([pool.totals.with_columns(cik=pl.lit(7))] * 4)
+    good = totals.with_columns(jump=pl.lit(0.0), gap=pl.lit(0.0))
+    bad = totals.with_columns(jump=pl.col("opening"), gap=pl.col("opening"))
     entry = verdicts(inside_checks(good), None)["7"]
     assert entry["use"]
     assert entry["months_compared_with_lender"] == 0
+    assert verdicts(inside_checks(bad), None)["7"]["reasons"] == [
+        "the balance does not carry over from month to month",
+        "payments and charge-offs do not explain the balance",
+    ]
     lender = pl.DataFrame({"cik": [7, 7], "matches": [True, False]})
     assert not verdicts(inside_checks(good), lender)["7"]["use"]

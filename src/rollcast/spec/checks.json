@@ -165,7 +165,7 @@
       "id": "past_end",
       "level": "changed",
       "title": "End date has passed but money is still owed",
-      "action": "One more payment period was assumed.",
+      "action": "The loan was taken to go on with its scheduled payment until nothing is owed.",
       "meaning": "The loan should have ended before the snapshot date."
     },
     {

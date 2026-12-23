@@ -412,8 +412,6 @@ class _Work:
             .alias("scheduled_payment"),
         )
         left, each = pl.col("steps_left"), rate / a_year
-        self.change("past_end", "steps_left", (left <= 0) & owed, pl.lit(1.0))
-
         interest = pl.col("balance") * each
         by_payment = (
             pl.when(~owed | payment.is_null() | (payment <= interest))
@@ -421,6 +419,12 @@ class _Work:
             .when(each == 0)
             .then(pl.col("balance") / payment)
             .otherwise(-(1 - interest / payment).log() / (1 + each).log())
+        )
+        self.change(
+            "past_end",
+            "steps_left",
+            (left <= 0) & owed,
+            pl.coalesce(by_payment.round(6).ceil(), pl.lit(1.0)),
         )
         no_end = left.is_null() & owed
         self.report("missing_end", no_end, "end_date")

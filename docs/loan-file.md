@@ -154,7 +154,7 @@ A value was changed or worked out.
 | Interest rate that makes no sense | The rate is below 0% or above 1,000% a year. | The rate was treated as empty. |
 | No scheduled payment | The payment is empty, 0 or below 0. | The loan's own earlier payment was used. If there was none, it was worked out from the balance, the rate and the time left. |
 | No end date or time left | If that was not possible, the middle time left of the file was used. | The loan's own earlier end date was used. If there was none, the time left was worked out from the balance, the rate and the payment. |
-| End date has passed but money is still owed | The loan should have ended before the snapshot date. | One more payment period was assumed. |
+| End date has passed but money is still owed | The loan should have ended before the snapshot date. | The loan was taken to go on with its scheduled payment until nothing is owed. |
 | Start date after the snapshot date | A loan cannot be in the file before it starts. | The start date was treated as empty. |
 | End date before the start date | One of the two dates must be wrong. | The start date was treated as empty. |
 | Credit score that makes no sense | The score is 0 or less, or above 1,000. | The score was treated as empty. |

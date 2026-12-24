@@ -48,6 +48,9 @@ test("the full result fits the screen", async ({ page }) => {
   await openSample(page);
   const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(extra).toBeLessThanOrEqual(0);
+  // The names of all steps start at the same place.
+  const starts = await page.locator(".sheet section > h2").evaluateAll((names) => names.map((name) => name.getBoundingClientRect().left));
+  expect(new Set(starts).size).toBe(1);
 });
 
 for (const name of ["Car loans", "Small business loans", "Short personal loans"]) {

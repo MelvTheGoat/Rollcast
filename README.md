@@ -4,9 +4,11 @@ A free tool that forecasts loan defaults, losses and collections cash from a loa
 
 **Use it here: [rollcast.pages.dev](https://rollcast.pages.dev).** It opens in the browser and needs no account. See also the [track record](https://rollcast.pages.dev/track-record).
 
-**Status: being built.** The lender tool and the track record pages work in the browser. The first public forecasts for US car loan pools are saved, and will be scored when the real numbers arrive. The table below shows what works.
+[![The first page of Rollcast, with the forecast of a made-up car loan book](docs/first-page.png)](https://rollcast.pages.dev)
 
-## What it will do
+**Status: it works, and it is new.** You can use the lender tool today. The first public forecasts for US car loan pools were saved on 23 December 2026. They will be scored when the real numbers arrive.
+
+## What it does
 
 Lenders ask the same questions each month:
 

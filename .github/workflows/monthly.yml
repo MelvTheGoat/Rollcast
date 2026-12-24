@@ -104,6 +104,14 @@ jobs:
           uv run python -m pipeline.results --data work/cars --tests work/model/tests.parquet \
             --scores work/model/payments.parquet --models work/model
           uv run python -m tools.write_docs
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Show what the model says about the sample on the first page
+        run: |
+          npm ci --no-audit --no-fund
+          node tools/make-preview.ts
+        working-directory: web
       - name: Save the forecasts of this month
         if: needs.plan.outputs.forecast == 'true'
         run: uv run python -m pipeline.track_record save --backtest work/model/tests.parquet --model work/learn/live
@@ -119,7 +127,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add track-record docs src/rollcast/models
+          git add track-record docs src/rollcast/models web/src/steps/preview.json
           git diff --cached --quiet && exit 0
           git commit --quiet --message "Add the forecasts and results of $(date -u +'%B %Y')"
           git pull --quiet --rebase origin main

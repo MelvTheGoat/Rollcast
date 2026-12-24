@@ -1,6 +1,6 @@
 {
- "checked_on": "2026-12-23",
- "model_in_use": null,
+ "checked_on": "2026-12-24",
+ "model_in_use": "model-2026-12-23",
  "checks": [
   {
    "name": "Late files",
@@ -10,7 +10,7 @@
   {
    "name": "Faults in the data",
    "ok": true,
-   "text": "No new faults. 20 pools are left out."
+   "text": "No new faults. 15 pools are left out."
   },
   {
    "name": "Change in how loans move",
@@ -30,7 +30,7 @@
   {
    "name": "Links in the docs",
    "ok": true,
-   "text": "43 links were checked."
+   "text": "49 links were checked."
   },
   {
    "name": "Scheduled jobs",

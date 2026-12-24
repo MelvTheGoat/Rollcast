@@ -6,15 +6,27 @@ const SAMPLES = [
   { file: "sample-personal-loans.csv", name: "Short personal loans", about: "30 weeks, CSV" },
 ];
 
+export const FIRST_SAMPLE = "sample-car-loans.csv";
+
+export async function loadSample(name: string): Promise<File> {
+  try {
+    const answer = await fetch(`samples/${name}`);
+    if (answer.ok) return new File([await answer.blob()], name);
+  } catch {
+    // The same words as for a file that is not there.
+  }
+  throw new Error("The sample could not be loaded. It needs the internet the first time. Your own files do not.");
+}
+
 interface Props {
   busy: boolean;
   /** True once the page can be used without the internet. */
   isOffline: boolean;
-  onFile: (file: File, isSample?: boolean) => void;
-  onError: (message: string) => void;
+  onFile: (file: File) => void;
+  onSample: (name: string) => void;
 }
 
-export function FileStep({ busy, isOffline, onFile, onError }: Props) {
+export function FileStep({ busy, isOffline, onFile, onSample }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [isOver, setIsOver] = useState(false);
 
@@ -23,15 +35,6 @@ export function FileStep({ busy, isOffline, onFile, onError }: Props) {
     setIsOver(false);
     const file = event.dataTransfer.files[0];
     if (file && !busy) onFile(file);
-  };
-  const openSample = async (name: string): Promise<void> => {
-    try {
-      const answer = await fetch(`samples/${name}`);
-      if (!answer.ok) throw new Error();
-      onFile(new File([await answer.blob()], name), true);
-    } catch {
-      onError("The sample could not be loaded. It needs the internet the first time. Your own files do not.");
-    }
   };
 
   return (
@@ -48,7 +51,6 @@ export function FileStep({ busy, isOffline, onFile, onError }: Props) {
         }}
         onDrop={drop}
       >
-        <p>Drop a CSV, Excel or Parquet file here</p>
         <button type="button" className="main" disabled={busy} onClick={() => input.current?.click()}>
           Choose a file
         </button>
@@ -64,12 +66,14 @@ export function FileStep({ busy, isOffline, onFile, onError }: Props) {
             event.target.value = "";
           }}
         />
-        <p className="quiet">One row for each loan, or one row for each loan and month.</p>
+        <p>
+          or drop it here. CSV, Excel or Parquet, with one row for each loan, or for each loan and month.
+        </p>
       </div>
-      <p>No file at hand? Try a sample. The loans in it are made up.</p>
+      <p>No file at hand? Try a sample. The loans are made up.</p>
       <div className="row">
         {SAMPLES.map(({ file, name, about }) => (
-          <button key={file} type="button" disabled={busy} onClick={() => void openSample(file)}>
+          <button key={file} type="button" disabled={busy} onClick={() => { onSample(file); }}>
             Sample: {name} <span className="quiet">{about}</span>
           </button>
         ))}

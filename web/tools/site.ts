@@ -13,6 +13,7 @@ const RULES = [
   "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self'",
   "img-src 'self'",
+  "font-src 'self'",
   "connect-src 'self'",
   // The page starts its worker from a "blob:" address, so the worker gets these rules too.
   "worker-src 'self' blob:",
@@ -38,12 +39,12 @@ const RECORD = "track-record";
 const HOME = "https://rollcast.pages.dev";
 const CODE = "https://github.com/MelvTheGoat/Rollcast";
 const PAGES: Record<string, { address: string; title: string }> = {
-  "index.html": { address: "/", title: "Forecast loan defaults, losses and collections cash" },
+  "index.html": { address: "/", title: "Rollcast: know what your loans will pay you" },
   "track-record.html": { address: "/track-record", title: "Rollcast track record" },
   "safety.html": { address: "/safety", title: "Is my file safe? - Rollcast" },
 };
 /** Files for hosts and other programs. The tool does not need them when the internet is off. */
-const NOT_SAVED = ["_headers", "offline.js", "404.html", "robots.txt", "sitemap.xml", "share.png", ".well-known/security.txt"];
+const NOT_SAVED = ["_headers", "archivo-licence.txt", "offline.js", "404.html", "robots.txt", "sitemap.xml", "share.png", ".well-known/security.txt"];
 
 /** The newest commit: its number and its day. Empty if the code was copied without its history. */
 function newestCommit(): { id: string; day: Date } | null {
@@ -64,7 +65,7 @@ function shareTags(file: string): HtmlTagDescriptor[] {
     "og:title": page.title,
     "og:url": HOME + page.address,
     "og:image": `${HOME}/share.png`,
-    "og:image:alt": "Rollcast: forecast loan defaults, losses and collections cash",
+    "og:image:alt": "Rollcast: know what your loans will pay you",
   };
   const tags: HtmlTagDescriptor[] = [
     { tag: "link", attrs: { rel: "canonical", href: HOME + page.address } },

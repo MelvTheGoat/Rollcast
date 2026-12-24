@@ -14,6 +14,8 @@ for (const address of ["/safety.html", "/404.html"]) {
   test(`${address} has no known access problems and fits the screen`, async ({ page }) => {
     await page.goto(address);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.emulateMedia({ colorScheme: "dark" });
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(extra).toBeLessThanOrEqual(0);
   });

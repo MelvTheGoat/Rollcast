@@ -2,7 +2,9 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { CODE } from "../links.ts";
+import { Top } from "../Top.tsx";
 import { load, type Index, type Misses, type Pool, type Status, type Summary } from "./data.ts";
+import { Hero } from "./Hero.tsx";
 import { MissesPage } from "./MissesPage.tsx";
 import { Overview } from "./Overview.tsx";
 import { PoolPage } from "./PoolPage.tsx";
@@ -14,17 +16,7 @@ export function TrackRecord({ query }: { query: string }) {
   const pool = /^\d+$/.exec(wanted.get("pool") ?? "")?.[0];
   return (
     <>
-      <header>
-        <p className="name">
-          <a href="./">Rollcast</a>
-        </p>
-        <nav aria-label="Pages">
-          <a href="./track-record.html">All pools</a>
-          <a href="./track-record.html?page=misses">Biggest misses</a>
-          <a href="./track-record.html?page=status">Status</a>
-          <a href={CODE}>Code and docs</a>
-        </nav>
-      </header>
+      <Top here="record" />
       <main>
         {pool ? (
           <Loaded files={[`pools/${pool}.json`]}>{([found]) => <PoolPage pool={found as Pool} />}</Loaded>
@@ -38,7 +30,7 @@ export function TrackRecord({ query }: { query: string }) {
           </Loaded>
         )}
       </main>
-      <footer>
+      <footer className="dark">
         <p>
           These are statistics about public loan pools, not investment, legal or accounting advice. The numbers come from
           files that the lenders send to the SEC. They say nothing about how good or fair a lender is.
@@ -70,12 +62,17 @@ function Loaded({ files, children }: { files: string[]; children: (found: unknow
   }, [names]);
   if (error)
     return (
-      <>
-        <h1>Track record</h1>
+      <Hero title="Track record">
         <p role="alert">
           {error} <a href="./track-record.html">See all pools</a>
         </p>
-      </>
+      </Hero>
     );
-  return found ? children(found) : <p role="status">Loading …</p>;
+  return found ? (
+    children(found)
+  ) : (
+    <Hero title="Track record">
+      <p role="status">Loading …</p>
+    </Hero>
+  );
 }

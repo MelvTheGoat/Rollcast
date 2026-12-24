@@ -45,7 +45,7 @@ export function ContactStep({ late, comparison, busy, money, onSplit, onMeasure 
       {late > 1 && (
         <div className="row">
           <label>
-            <span>Loans that wait</span>
+            <span>Loans that wait:</span>{" "}
             <select
               value={oneIn}
               onChange={(event) => {

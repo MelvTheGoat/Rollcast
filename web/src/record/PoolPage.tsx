@@ -4,6 +4,7 @@ import { count, fullDate, moneyFormat, stepDate } from "../format.ts";
 import { Scroll } from "../Scroll.tsx";
 import { Term } from "../Term.tsx";
 import { METHODS, NAMES, TARGETS, type Past, type Pool, type Saved, type SavedForecast, type Target } from "./data.ts";
+import { Hero } from "./Hero.tsx";
 
 const HORIZONS = [1, 3, 6, 12];
 const usd = moneyFormat("USD");
@@ -19,63 +20,66 @@ export function PoolPage({ pool }: { pool: Pool }) {
   });
   return (
     <>
-      <h1>{pool.name}</h1>
-      <p>
-        {pool.lender}, {count(pool.loans_at_start)} loans in the public files, from {month(pool.months[0] ?? "")} to{" "}
-        {month(pool.months.at(-1) ?? "")}. Money owed in the last month: {usd(pool.balance.at(-1) ?? 0)}.{" "}
-        <a href={`https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${pool.cik}`}>Files at the SEC</a>
-      </p>
-      <section aria-labelledby="saved">
-        <h2 id="saved">Saved forecasts</h2>
-        {pool.saved_forecasts.length === 0 && <p>There are no saved forecasts. This pool ended before we started.</p>}
-        {pool.saved_forecasts.map((entry, i) => (
-          <details key={entry.made_on} open={i === 0}>
-            <summary>
-              Made on {fullDate(entry.made_on)} with data to {month(entry.data_to)}
-            </summary>
-            <SavedTable entry={entry} />
-          </details>
-        ))}
-      </section>
-      {past.actual.length > 0 && (
-        <section aria-labelledby="test">
-          <h2 id="test">Test on past months</h2>
-          <p>
-            Each point is a total for {pool.test.horizon_in_months} months, forecast with only the data that was known when
-            the first month began.
-          </p>
-          <div className="tabs" role="group" aria-label="What to show">
-            {TARGETS.map((name) => (
-              <button
-                key={name}
-                type="button"
-                aria-pressed={target === name}
-                onClick={() => {
-                  setTarget(name);
-                }}
-              >
-                {NAMES[name]}
-              </button>
-            ))}
-          </div>
-          <PastChart past={past} target={target} />
+      <Hero title={pool.name}>
+        <p>
+          {pool.lender}, {count(pool.loans_at_start)} loans in the public files, from {month(pool.months[0] ?? "")} to{" "}
+          {month(pool.months.at(-1) ?? "")}. Money owed in the last month: {usd(pool.balance.at(-1) ?? 0)}.{" "}
+          <a href={`https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${pool.cik}`}>Files at the SEC</a>
+        </p>
+      </Hero>
+      <div className="sheet">
+        <section aria-labelledby="saved">
+          <h2 id="saved">Saved forecasts</h2>
+          {pool.saved_forecasts.length === 0 && <p>There are no saved forecasts. This pool ended before we started.</p>}
+          {pool.saved_forecasts.map((entry, i) => (
+            <details key={entry.made_on} open={i === 0}>
+              <summary>
+                Made on {fullDate(entry.made_on)} with data to {month(entry.data_to)}
+              </summary>
+              <SavedTable entry={entry} />
+            </details>
+          ))}
         </section>
-      )}
-      {lateMonths.length > 0 && (
-        <section aria-labelledby="late">
-          <h2 id="late">Late loans</h2>
-          <Chart
-            title="Loans 60 or more days late, for each 100 open loans"
-            labels={lateMonths.map(({ name }) => month(name))}
-            series={[{ name: "60 or more days late", color: 1, values: lateMonths.map(({ value }) => value) }]}
-            kind="line"
-            format={(value) => `${value.toFixed(value < 10 ? 1 : 0)}%`}
-          />
-        </section>
-      )}
-      <p>
-        <a href={`./track-record/pools/${pool.cik}.json`}>All numbers of this page as a JSON file</a>
-      </p>
+        {past.actual.length > 0 && (
+          <section aria-labelledby="test">
+            <h2 id="test">Test on past months</h2>
+            <p>
+              Each point is a total for {pool.test.horizon_in_months} months, forecast with only the data that was known when
+              the first month began.
+            </p>
+            <div className="tabs" role="group" aria-label="What to show">
+              {TARGETS.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  aria-pressed={target === name}
+                  onClick={() => {
+                    setTarget(name);
+                  }}
+                >
+                  {NAMES[name]}
+                </button>
+              ))}
+            </div>
+            <PastChart past={past} target={target} />
+          </section>
+        )}
+        {lateMonths.length > 0 && (
+          <section aria-labelledby="late">
+            <h2 id="late">Late loans</h2>
+            <Chart
+              title="Loans 60 or more days late, for each 100 open loans"
+              labels={lateMonths.map(({ name }) => month(name))}
+              series={[{ name: "60 or more days late", color: 1, values: lateMonths.map(({ value }) => value) }]}
+              kind="line"
+              format={(value) => `${value.toFixed(value < 10 ? 1 : 0)}%`}
+            />
+          </section>
+        )}
+        <p>
+          <a href={`./track-record/pools/${pool.cik}.json`}>All numbers of this page as a JSON file</a>
+        </p>
+      </div>
     </>
   );
 }

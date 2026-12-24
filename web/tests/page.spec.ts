@@ -35,6 +35,15 @@ test("the empty page and the full result have no known access problems", async (
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
+test("the printed report has the results, and no buttons", async ({ page }) => {
+  await openSample(page);
+  await page.emulateMedia({ media: "print", colorScheme: "dark" });
+  await expect(page.getByRole("heading", { name: "6. The forecast" })).toBeVisible();
+  // Words with a meaning are buttons too, but on paper they look like the text around them.
+  await expect(page.locator("button:not(.term):visible")).toHaveCount(0);
+  await expect(page.locator(".sheet")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+});
+
 test("the full result fits the screen", async ({ page }) => {
   await openSample(page);
   const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

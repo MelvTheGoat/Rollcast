@@ -67,7 +67,7 @@ export function LearnStep({ result }: { result: Result }) {
               <tr key={names[i]}>
                 <th scope="row">{names[i]}</th>
                 {row.map((chance, j) => (
-                  // The deeper the blue, the more loans make this move.
+                  // The deeper the lime, the more loans make this move.
                   <td key={names[j]} className="number" style={{ "--share": chance } as React.CSSProperties}>
                     {(chance * 100).toFixed(1)}
                   </td>

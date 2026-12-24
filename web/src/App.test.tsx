@@ -6,7 +6,8 @@ import { moneyFormat, plural } from "./format.ts";
 
 test("the page starts with the file step, names its limits and what it costs", () => {
   render(<App />);
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("loan defaults");
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Know what your loans will pay you");
+  expect(screen.getByText(/It forecasts cash, defaults, losses and the provision/)).toBeTruthy();
   expect(screen.getByRole("heading", { name: "1. Choose your loan file" })).toBeTruthy();
   expect(screen.queryByRole("heading", { name: /^2/ })).toBeNull();
   expect(screen.getByText(/not investment, legal or accounting advice/)).toBeTruthy();

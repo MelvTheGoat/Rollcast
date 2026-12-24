@@ -24,3 +24,4 @@ Each record says what was decided, why, and what it costs us. A record is not ch
 20. [Ranges with three parts](0020-wider-ranges.md)
 21. [A model of your own starts from the built-in one](0021-own-model.md)
 22. [How the model and the simple methods are compared](0022-a-fair-comparison.md)
+23. [How the site looks](0023-look-of-the-site.md)

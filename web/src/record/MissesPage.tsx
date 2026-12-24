@@ -1,29 +1,33 @@
 import { count, moneyFormat, stepDate } from "../format.ts";
 import { NAMES, TARGETS, type Miss, type Misses } from "./data.ts";
+import { Hero } from "./Hero.tsx";
 
 const usd = moneyFormat("USD");
 
 export function MissesPage({ misses }: { misses: Misses }) {
   return (
     <>
-      <h1>The biggest misses</h1>
-      <p>
-        These are the forecasts that were most wrong over six months. Each pool is listed once for each number. Below each
-        miss you see what changed in the lender&apos;s own files, compared with the half year before. The files show what
-        changed, not why.
-      </p>
-      <section aria-labelledby="saved">
-        <h2 id="saved">Saved forecasts</h2>
-        {misses.saved.length === 0 ? (
-          <p className="note">No saved forecast has a result for six months yet.</p>
-        ) : (
-          <ByTarget misses={misses.saved} />
-        )}
-      </section>
-      <section aria-labelledby="test">
-        <h2 id="test">Test on past months</h2>
-        <ByTarget misses={misses.test} />
-      </section>
+      <Hero title="The biggest misses">
+        <p>
+          These are the forecasts that were most wrong over six months. Each pool is listed once for each number. Below each
+          miss you see what changed in the lender&apos;s own files, compared with the half year before. The files show what
+          changed, not why.
+        </p>
+      </Hero>
+      <div className="sheet">
+        <section aria-labelledby="saved">
+          <h2 id="saved">Saved forecasts</h2>
+          {misses.saved.length === 0 ? (
+            <p className="note">No saved forecast has a result for six months yet.</p>
+          ) : (
+            <ByTarget misses={misses.saved} />
+          )}
+        </section>
+        <section aria-labelledby="test">
+          <h2 id="test">Test on past months</h2>
+          <ByTarget misses={misses.test} />
+        </section>
+      </div>
     </>
   );
 }

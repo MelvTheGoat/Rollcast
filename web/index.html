@@ -2,19 +2,21 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="theme-color" content="#1a1919" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="Forecast loan defaults, losses and collections cash from a loan file." />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <title>Rollcast - forecast loan defaults, losses and cash</title>
+    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <div id="root">
       <!-- Shown until the tool has started. -->
-      <main>
-        <h1>Forecast loan defaults, losses and collections cash</h1>
+      <main class="dark hero">
+        <h1>Know what your loans will pay you</h1>
         <p>
-          Give it your loan file. It learns from your own loans, tests itself on your past, and shows the cash, losses and
-          provision to expect. It is free and open. Your file stays on your computer.
+          Give it your loan file. It forecasts cash, defaults, losses and the provision, and tests itself on your own past
+          months. It is free and open. Your file stays on your computer.
           <a href="./safety.html">Is my file safe?</a>
         </p>
         <noscript>

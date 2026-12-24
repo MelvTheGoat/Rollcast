@@ -9,17 +9,19 @@ import { CODE } from "./links.ts";
 import { moneyFormat } from "./format.ts";
 import { saveBlob } from "./save.ts";
 import { ChangePart } from "./steps/ChangePart.tsx";
+import { Before } from "./steps/Before.tsx";
 import { CheckStep } from "./steps/CheckStep.tsx";
-import { FileStep } from "./steps/FileStep.tsx";
+import { FIRST_SAMPLE, FileStep, loadSample } from "./steps/FileStep.tsx";
 import { LearnStep } from "./steps/LearnStep.tsx";
 import { MatchStep } from "./steps/MatchStep.tsx";
 import { ResultStep } from "./steps/ResultStep.tsx";
+import { SamplePreview } from "./steps/SamplePreview.tsx";
 import { SettingsForm } from "./steps/SettingsForm.tsx";
 import { ContactStep } from "./steps/ContactStep.tsx";
 import { TakeStep } from "./steps/TakeStep.tsx";
 import { TestStep } from "./steps/TestStep.tsx";
 import type { Checked, Download, Opened } from "./tool.ts";
-
+import { Top } from "./Top.tsx";
 
 export function App() {
   const client = useRef<Client>(null);
@@ -158,92 +160,101 @@ export function App() {
     });
   };
 
+  const openSample = async (name: string): Promise<void> => {
+    try {
+      open(await loadSample(name), true);
+    } catch (problem) {
+      setError((problem as Error).message);
+    }
+  };
+
   const isBusy = work !== null;
   const money = moneyFormat(result?.book.currency ?? null);
   const needsMoves = checked?.needsMoves ?? false;
 
   return (
     <>
-      <header>
-        <p className="name">Rollcast</p>
-        <nav aria-label="Pages">
-          <a href="./safety.html">Is my file safe?</a>
-          <a href="./track-record.html">Track record</a>
-          <a href={CODE}>Code and docs</a>
-        </nav>
-      </header>
+      <Top here="tool" />
       <main>
-        <h1>Forecast loan defaults, losses and collections cash</h1>
-        <p className="screen-only">
-          Give it your loan file. It learns from your own loans, tests itself on your past, and shows the cash, losses and
-          provision to expect. It is free and open.
-        </p>
-        <FileStep busy={isBusy} isOffline={isOffline} onFile={open} onError={setError} />
-        {opened && mapping && (
-          <MatchStep
-            opened={opened}
-            mapping={mapping}
-            reportDate={reportDate}
-            busy={isBusy}
-            onMapping={setMapping}
-            onReportDate={setReportDate}
-            onGo={check}
-          />
-        )}
-        {checked && isSample && <p className="note sample">Sample data. These loans are made up.</p>}
-        {checked && <CheckStep checked={checked} money={money} />}
-        {checked?.canGoOn && settings && (
-          <section aria-label="Settings" className="screen-only">
-            {needsMoves && !result && (
-              <p className="note">
-                Three snapshots or more are needed to learn from your loans. This file has {checked.snapshots}. You can still
-                forecast with your own numbers: how many loans out of 100 move from one group to the next.
-              </p>
-            )}
-            <details open={needsMoves && !result}>
-              <summary>Settings: provision rules, recoveries, late bands, built-in model and your own table of moves</summary>
-              <SettingsForm
-                key={JSON.stringify([settings.typed_moves, settings.built_in_model, settings.late_bands, settings.provision])}
-                settings={settings}
-                needsMoves={needsMoves}
-                busy={isBusy}
-                onUse={forecast}
-              />
-              <p>
-                <label>
-                  Or use a settings file you saved before:{" "}
-                  <input
-                    type="file"
-                    accept=".json"
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      if (file) void loadSettings(file);
-                    }}
-                  />
-                </label>
-              </p>
-            </details>
-          </section>
-        )}
-        {result && settings && (
-          <div className={isBusy ? "waiting" : undefined}>
-            <LearnStep result={result} />
-            <TestStep result={result} money={money} />
-            <ResultStep result={result} settings={settings} money={money} onChange={forecast} />
-            {result.book.snapshots > 1 && (
-              <ChangePart explained={explained} busy={isBusy} money={money} onExplain={explain} />
-            )}
-            <TakeStep busy={isBusy} onDownload={download} />
-            <ContactStep
-              late={result.late_loans.length}
-              comparison={comparison}
-              busy={isBusy}
-              money={money}
-              onSplit={split}
-              onMeasure={measure}
-            />
+        <div className="dark hero">
+          <div>
+            <h1>Know what your loans will pay you</h1>
+            <p className="lead screen-only">
+              Give it your loan file. It forecasts cash, defaults, losses and the provision, and tests itself on your own past
+              months. It is free and open.
+            </p>
+            <FileStep busy={isBusy} isOffline={isOffline} onFile={open} onSample={(name) => void openSample(name)} />
           </div>
-        )}
+          {!opened && <SamplePreview busy={isBusy} onOpen={() => void openSample(FIRST_SAMPLE)} />}
+        </div>
+        <div className="sheet">
+          {!opened && <Before />}
+          {opened && mapping && (
+            <MatchStep
+              opened={opened}
+              mapping={mapping}
+              reportDate={reportDate}
+              busy={isBusy}
+              onMapping={setMapping}
+              onReportDate={setReportDate}
+              onGo={check}
+            />
+          )}
+          {checked && isSample && <p className="note sample">Sample data. These loans are made up.</p>}
+          {checked && <CheckStep checked={checked} money={money} />}
+          {checked?.canGoOn && settings && (
+            <section aria-label="Settings" className="screen-only">
+              {needsMoves && !result && (
+                <p className="note">
+                  Three snapshots or more are needed to learn from your loans. This file has {checked.snapshots}. You can still
+                  forecast with your own numbers: how many loans out of 100 move from one group to the next.
+                </p>
+              )}
+              <details open={needsMoves && !result}>
+                <summary>Settings: provision rules, recoveries, late bands, built-in model and your own table of moves</summary>
+                <SettingsForm
+                  key={JSON.stringify([settings.typed_moves, settings.built_in_model, settings.late_bands, settings.provision])}
+                  settings={settings}
+                  needsMoves={needsMoves}
+                  busy={isBusy}
+                  onUse={forecast}
+                />
+                <p>
+                  <label>
+                    Or use a settings file you saved before:{" "}
+                    <input
+                      type="file"
+                      accept=".json"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        if (file) void loadSettings(file);
+                      }}
+                    />
+                  </label>
+                </p>
+              </details>
+            </section>
+          )}
+          {result && settings && (
+            <div className={isBusy ? "waiting" : undefined}>
+              <LearnStep result={result} />
+              <TestStep result={result} money={money} />
+              <ResultStep result={result} settings={settings} money={money} onChange={forecast} />
+              {result.book.snapshots > 1 && (
+                <ChangePart explained={explained} busy={isBusy} money={money} onExplain={explain} />
+              )}
+              <TakeStep busy={isBusy} onDownload={download} />
+              <ContactStep
+                late={result.late_loans.length}
+                comparison={comparison}
+                busy={isBusy}
+                money={money}
+                onSplit={split}
+                onMeasure={measure}
+              />
+            </div>
+          )}
+        </div>
       </main>
       <div className="status" role="status" aria-live="polite">
         {work && <p>{work} …</p>}
@@ -263,7 +274,7 @@ export function App() {
           </p>
         )}
       </div>
-      <footer>
+      <footer className="dark">
         <p>
           This is not investment, legal or accounting advice. You and your accountant own the final provision. The method is
           written down in <a href={`${CODE}/blob/main/docs/how-it-works.md`}>how it works</a>.

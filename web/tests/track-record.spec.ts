@@ -13,6 +13,8 @@ for (const [name, query] of [
     // The full list of pools is long. The checks look at the same parts on a short one.
     if (!query) await page.getByLabel("Lender").selectOption("Carvana");
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.emulateMedia({ colorScheme: "dark" });
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(extra).toBeLessThanOrEqual(0);
   });

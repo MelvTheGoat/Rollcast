@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="theme-color" content="#1a1919" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="What happens to your loan file in Rollcast, how to check it yourself, and what we cannot protect you from." />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
@@ -9,21 +10,25 @@
     <title>Is my file safe? - Rollcast</title>
   </head>
   <body>
-    <header>
-      <p class="name"><a href="./">Rollcast</a></p>
+    <header class="dark">
+      <a class="name" href="./"><img src="./icon.svg" alt="" width="28" height="28" />Rollcast</a>
       <nav aria-label="Pages">
         <a href="./">The tool</a>
         <a href="./track-record.html">Track record</a>
-        <a href="https://github.com/MelvTheGoat/Rollcast">Code and docs</a>
+        <a href="./safety.html" aria-current="page">Is my file safe?</a>
+        <a href="https://github.com/MelvTheGoat/Rollcast">Code</a>
       </nav>
     </header>
     <main>
+      <div class="dark hero"><div>
       <h1>Is my file safe?</h1>
-      <p>
+      <p class="lead">
         <strong>We never get your file.</strong> It is opened by your own browser, on your own computer. There is no
         upload, no account and no database. So there is no copy with us that could be lost, sold or stolen.
       </p>
       <p>You do not have to believe this. You can check it in one minute, and this page says how.</p>
+      </div></div>
+      <div class="sheet">
 
       <section aria-labelledby="what">
         <h2 id="what">What happens to your file</h2>
@@ -115,7 +120,8 @@
         </p>
         <p>__VERSION_LINE__</p>
       </section>
+      </div>
     </main>
-    <footer><p>The technical details are in the <a href="https://github.com/MelvTheGoat/Rollcast/blob/main/docs/privacy.md">privacy notes</a>.</p></footer>
+    <footer class="dark"><p>The technical details are in the <a href="https://github.com/MelvTheGoat/Rollcast/blob/main/docs/privacy.md">privacy notes</a>.</p></footer>
   </body>
 </html>

@@ -1,11 +1,11 @@
 {
- "checked_on": "2026-12-24",
+ "checked_on": "2026-12-27",
  "model_in_use": "model-2026-12-23",
  "checks": [
   {
    "name": "Late files",
-   "ok": true,
-   "text": "0 of 212 running pools have no file for the month they should."
+   "ok": false,
+   "text": "76 of 212 running pools have no file for the month they should. Lenders: BMW, Capital One, CarMax, CarMax Select, Exeter, Exeter Select, Hyundai, World Omni, World Omni Select."
   },
   {
    "name": "Faults in the data",

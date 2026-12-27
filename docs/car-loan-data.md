@@ -4,7 +4,7 @@ This page is written by a script. Do not edit it by hand. The command is at the 
 
 ## How much there is
 
-503 pools from 26 lenders, 29,960,835 loans and 724,114,742 loan-months, from 2016-12 to 2026-11.
+503 pools from 26 lenders, 29,960,835 loans and 724,431,139 loan-months, from 2016-12 to 2026-11.
 
 ## Checks
 

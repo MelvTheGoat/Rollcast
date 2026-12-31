@@ -108,31 +108,31 @@ function SavedTable({ entry }: { entry: SavedForecast }) {
   return (
     <>
       <Scroll label={`Forecasts of ${fullDate(entry.made_on)}`}>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Total from {month(entry.first_month)}</th>
-              <th scope="col" className="number">
+        <table className="saved" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">Total from {month(entry.first_month)}</th>
+              <th role="columnheader" scope="col" className="number">
                 Forecast
               </th>
-              <th scope="col" className="number">
+              <th role="columnheader" scope="col" className="number">
                 <Term of="Range">Likely range</Term>
               </th>
-              <th scope="col" className="number">
+              <th role="columnheader" scope="col" className="number">
                 What happened
               </th>
-              <th scope="col" className="number">
+              <th role="columnheader" scope="col" className="number">
                 Our error
               </th>
-              <th scope="col" className="number">
+              <th role="columnheader" scope="col" className="number">
                 Simple method
               </th>
-              <th scope="col" className="number">
+              <th role="columnheader" scope="col" className="number">
                 Its error
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {TARGETS.flatMap((target) =>
               HORIZONS.map((horizon, i) => (
                 <SavedRow key={`${target} ${horizon}`} saved={entry[target]} target={target} horizon={horizon} place={i} />
@@ -157,16 +157,16 @@ function SavedRow({ saved, target, horizon, place }: { saved: Saved; target: Tar
   const range = saved.range[place];
   const isKnown = typeof actual === "number";
   return (
-    <tr>
-      <th scope="row">
+    <tr role="row">
+      <th role="rowheader" scope="row">
         {NAMES[target]}, {horizon === 1 ? "1 month" : `${horizon} months`}
       </th>
-      <td className="number">{show(forecast)}</td>
-      <td className="number">{range && `${show(range[0])} to ${show(range[1])}`}</td>
-      <td className="number">{isKnown ? show(actual) : "not known yet"}</td>
-      <td className="number">{isKnown && show(forecast - actual)}</td>
-      <td className="number">{show(simple)}</td>
-      <td className="number">{isKnown && show(simple - actual)}</td>
+      <td role="cell" className="number">{show(forecast)}</td>
+      <td role="cell" className="number">{range && `${show(range[0])} to ${show(range[1])}`}</td>
+      <td role="cell" className="number">{isKnown ? show(actual) : "not known yet"}</td>
+      <td role="cell" className="number">{isKnown && show(forecast - actual)}</td>
+      <td role="cell" className="number">{show(simple)}</td>
+      <td role="cell" className="number">{isKnown && show(simple - actual)}</td>
     </tr>
   );
 }

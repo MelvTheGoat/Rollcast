@@ -200,7 +200,15 @@ export function App() {
               onGo={check}
             />
           )}
-          {checked && isSample && <p className="note sample">Sample data. These loans are made up.</p>}
+          {result && (
+          <nav className="jump phone-only" aria-label="Steps">
+            <a href="#check-title">Your file</a>
+            <a href="#test-title">Past test</a>
+            <a href="#result-title">Forecast</a>
+            <a href="#take-title">Save</a>
+          </nav>
+        )}
+        {checked && isSample && <p className="note sample">Sample data. These loans are made up.</p>}
           {checked && <CheckStep checked={checked} money={money} />}
           {checked?.canGoOn && settings && (
             <section aria-label="Settings" className="screen-only">

@@ -210,24 +210,25 @@ export function ResultStep({ result, settings, money, onChange }: Props) {
       ) : (
         <>
           <Scroll label="Late loans">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Loan</th>
-                  <th scope="col" className="number">Days late</th>
-                  <th scope="col" className="number">Balance</th>
-                  <th scope="col" className="number">At risk</th>
-                  <th scope="col">Why</th>
+            {/* The roles keep this a table for screen readers on a phone, where the reason gets its own line. */}
+            <table className="late" role="table">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader" scope="col">Loan</th>
+                  <th role="columnheader" scope="col" className="number">Days late</th>
+                  <th role="columnheader" scope="col" className="number">Balance</th>
+                  <th role="columnheader" scope="col" className="number">At risk</th>
+                  <th role="columnheader" scope="col">Why</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {result.late_loans.slice(0, SHOWN).map((loan) => (
-                  <tr key={loan.loan_id}>
-                    <th scope="row">{loan.loan_id}</th>
-                    <td className="number">{count(loan.days_late)}</td>
-                    <td className="number">{money(loan.balance)}</td>
-                    <td className="number">{money(loan.at_risk)}</td>
-                    <td className="why">{loan.reasons.join(" ")}</td>
+                  <tr role="row" key={loan.loan_id}>
+                    <th role="rowheader" scope="row">{loan.loan_id}</th>
+                    <td role="cell" className="number">{count(loan.days_late)}</td>
+                    <td role="cell" className="number">{money(loan.balance)}</td>
+                    <td role="cell" className="number">{money(loan.at_risk)}</td>
+                    <td role="cell" className="why">{loan.reasons.join(" ")}</td>
                   </tr>
                 ))}
               </tbody>

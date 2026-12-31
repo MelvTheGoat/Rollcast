@@ -67,21 +67,30 @@ export function FileStep({ busy, isOffline, onFile, onSample }: Props) {
           }}
         />
         <p>
-          or drop it here. CSV, Excel or Parquet, with one row for each loan, or for each loan and month.
+          <span className="not-phone">or drop it here. </span>CSV, Excel or Parquet, with one row for each loan<span className="not-phone">, or for
+          each loan and month</span>.
         </p>
       </div>
       <p>No file at hand? Try a sample. The loans are made up.</p>
-      <div className="row">
+      <div className="row samples">
         {SAMPLES.map(({ file, name, about }) => (
           <button key={file} type="button" disabled={busy} onClick={() => { onSample(file); }}>
-            Sample: {name} <span className="quiet">{about}</span>
+            <span className="prefix">Sample: </span>
+            {name} <span className="quiet">{about}</span>
           </button>
         ))}
       </div>
       <p className="privacy">
-        <strong>Your file stays on this computer.</strong> All the work happens in this page. {isOffline
-          ? "Do not take our word for it: switch off your internet now and use the tool."
-          : "The browser stops this page from sending anything to other sites."}{" "}
+        <strong>Your file stays on this device.</strong>{" "}
+        <span className="not-phone">All the work happens in this page. </span>
+        {isOffline ? (
+          <>
+            <span className="not-phone">Do not take our word for it: </span>
+            <span className="phone-only">To check, </span>switch off your internet now and use the tool.
+          </>
+        ) : (
+          <span className="not-phone">The browser stops this page from sending anything to other sites.</span>
+        )}{" "}
         <a href="./safety.html">What happens to your file, and how to check it</a>
       </p>
     </section>

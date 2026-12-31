@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Fold } from "../Fold.tsx";
 import { count, fullDate, moneyFormat, stepDate } from "../format.ts";
 import { Scroll } from "../Scroll.tsx";
 import { Term } from "../Term.tsx";
@@ -90,48 +91,50 @@ export function Overview({ summary, index }: { summary: Summary; index: Index })
           <p role="status">
             {count(shown.length)} of {count(index.pools.length)} pools. Forecasts are totals for the 12 months from {from}.
           </p>
-          <Scroll label="List of pools">
-            <table className="long-names">
-              <thead>
-                <tr>
-                  <th scope="col">Pool</th>
-                  <th scope="col" className="number">
-                    Money owed
-                  </th>
-                  {TARGETS.map((target) => (
-                    <th scope="col" className="number" key={target}>
-                      {NAMES[target]}
+          <Fold key={`${state} ${lender}`} open={shown.length > 15 ? `Show all ${count(shown.length)} pools` : null}>
+            <Scroll label="List of pools">
+              <table className="long-names pools" role="table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader" scope="col">Pool</th>
+                    <th role="columnheader" scope="col" className="number">
+                      Money owed
                     </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((pool) => (
-                  <tr key={pool.cik}>
-                    <th scope="row">
-                      {pool.state === "left out" ? pool.name : <a href={`./track-record.html?pool=${pool.cik}`}>{pool.name}</a>}
-                      {pool.reasons && <small>Left out: {pool.reasons.join(", ")}</small>}
-                    </th>
-                    <td className="number">{pool.balance === undefined ? "" : usd(pool.balance, true)}</td>
-                    {TARGETS.map((target) => {
-                      const found = pool[target];
-                      const show = (value: number): string => (target === "defaults" ? count(value) : usd(value, true));
-                      return (
-                        <td className="number" key={target}>
-                          {found && show(found.forecast)}
-                          {found?.range && (
-                            <small>
-                              {show(found.range[0])} to {show(found.range[1])}
-                            </small>
-                          )}
-                        </td>
-                      );
-                    })}
+                    {TARGETS.map((target) => (
+                      <th role="columnheader" scope="col" className="number" key={target}>
+                        {NAMES[target]}
+                      </th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </Scroll>
+                </thead>
+                <tbody role="rowgroup">
+                  {shown.map((pool) => (
+                    <tr role="row" key={pool.cik}>
+                      <th role="rowheader" scope="row">
+                        {pool.state === "left out" ? pool.name : <a href={`./track-record.html?pool=${pool.cik}`}>{pool.name}</a>}
+                        {pool.reasons && <small>Left out: {pool.reasons.join(", ")}</small>}
+                      </th>
+                      <td role="cell" className="number">{pool.balance === undefined ? "" : usd(pool.balance, true)}</td>
+                      {TARGETS.map((target) => {
+                        const found = pool[target];
+                        const show = (value: number): string => (target === "defaults" ? count(value) : usd(value, true));
+                        return (
+                          <td role="cell" className="number" key={target}>
+                            {found && show(found.forecast)}
+                            {found?.range && (
+                              <small>
+                                {show(found.range[0])} to {show(found.range[1])}
+                              </small>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Scroll>
+          </Fold>
         </section>
         <section aria-labelledby="files">
           <h2 id="files">Use the numbers yourself</h2>

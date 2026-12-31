@@ -874,29 +874,553 @@ figcaption > * {
   box-shadow: 0 2px 12px rgb(0 0 0 / 0.2);
 }
 
-@media (max-width: 36rem) {
-  nav {
-    gap: 0 1.1rem;
+.phone-only {
+  display: none;
+}
+
+/* Phones. The same parts as on a laptop, but smaller, side by side where they fit, and without side scrolling. */
+
+@media screen and (max-width: 36rem) {
+  :root {
+    --side: 1.2rem;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+  }
+
+  .phone-only {
+    display: block;
+  }
+
+  span.phone-only {
+    display: inline;
+  }
+
+  .not-phone {
+    display: none;
+  }
+
+  /* Below 16 pixels, some phones zoom in when a field is chosen. */
+  select,
+  input {
+    font-size: max(1rem, 16px);
+  }
+
+  button,
+  select,
+  input:not([type="range"], [type="file"]) {
+    min-height: 44px;
+  }
+
+  header {
+    padding-block: 0.6rem 0;
+  }
+
+  header nav {
+    width: 100%;
+    justify-content: space-between;
+    gap: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  nav a {
+    padding-block: 0.7rem;
     font-size: 0.9375rem;
   }
 
+  .hero {
+    padding-block: 1.4rem 1.75rem;
+  }
+
+  .hero > div > nav {
+    margin: -0.7rem 0 0.4rem;
+  }
+
+  h1 {
+    margin-bottom: 0.6rem;
+    font-size: 1.95rem;
+  }
+
+  h2 {
+    margin-bottom: 0.6rem;
+    font-size: 1.3rem;
+    scroll-margin-top: 4.25rem;
+  }
+
+  h3 {
+    margin-top: 1.6rem;
+  }
+
+  p,
+  ul,
+  ol {
+    margin-bottom: 0.75rem;
+  }
+
+  ul,
+  ol {
+    padding-left: 1.2rem;
+  }
+
+  .problems,
+  .notes {
+    padding-left: 0;
+  }
+
+  .lead {
+    font-size: 1rem;
+  }
+
+  .hero section {
+    margin-top: 1.1rem;
+  }
+
+  .hero section h2 {
+    font-size: 1.05rem;
+  }
+
+  .sheet {
+    padding-block: 0 1.5rem;
+  }
+
+  .sheet section {
+    padding-block: 1.5rem 0.75rem;
+  }
+
+  footer {
+    padding-block: 1.5rem 2.5rem;
+    font-size: 0.875rem;
+  }
+
+  /* A file cannot be dropped on a phone, so the box around the button goes. */
+  .drop {
+    display: block;
+    margin-bottom: 0.9rem;
+    padding: 0;
+    background: none;
+    border: 0;
+  }
+
+  .drop .main {
+    width: 100%;
+    text-align: center;
+  }
+
+  .drop p {
+    margin-top: 0.5rem;
+    font-size: 0.875rem;
+    color: var(--quiet);
+  }
+
+  .drop + p {
+    margin-bottom: 0.5rem;
+  }
+
+  .privacy {
+    margin: 0.9rem 0 0;
+    font-size: 0.875rem;
+  }
+
+  /* Buttons line up in two columns of the same width. */
+  .row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+
+  .row > .main,
+  .row > label,
+  .row > :is(.main, label) ~ button:last-child:nth-child(even) {
+    grid-column: 1 / -1;
+  }
+
+  .row > label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
   button {
+    padding-inline: 0.6rem;
+    line-height: 1.25;
+  }
+
+  .sheet section > button,
+  .sheet section > p > button:not(.term),
+  .sheet p.screen-only > button,
+  .sheet .fold > button {
+    width: 100%;
+  }
+
+  .samples {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .samples button {
+    display: flex;
+    flex-direction: column;
+    padding: 0.5rem;
+    font-size: 0.875rem;
     text-align: left;
   }
 
-  select {
-    padding-inline: 0.5rem;
+  .samples .quiet {
+    margin-top: 0.15rem;
+    font-size: 0.8125rem;
+    font-weight: 400;
   }
 
-  .problem,
+  .prefix {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .preview {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0 1.25rem;
+    margin-top: 1.25rem;
+    padding: 1rem;
+  }
+
+  .preview h2,
+  .preview dl,
+  .preview button {
+    grid-column: 1 / -1;
+  }
+
+  .preview h2 {
+    margin-bottom: 0.6rem;
+    font-size: 0.9375rem;
+  }
+
+  .preview .figure {
+    align-self: end;
+    font-size: 2.6rem;
+  }
+
+  .preview .figure + p {
+    max-width: 8.5rem;
+    font-size: 0.875rem;
+    line-height: 1.35;
+  }
+
+  .bars {
+    grid-area: 2 / 2 / span 2;
+    margin: 0;
+    padding: 0.7rem;
+  }
+
+  .bars svg {
+    height: 3.5rem;
+  }
+
+  .bars p {
+    margin-top: 0.4rem;
+    font-size: 0.75rem;
+  }
+
+  .bars .month {
+    display: none;
+  }
+
+  .preview dl {
+    margin: 0.6rem 0 0.9rem;
+  }
+
+  .preview dl div {
+    padding: 0.4rem 0;
+  }
+
   .facts div {
+    grid-template-columns: 7.5rem 1fr;
+    gap: 0.75rem;
+    padding: 0.55rem 0;
+    font-size: 0.9375rem;
+    line-height: 1.4;
+  }
+
+  /* Leads to the main parts of a long result. */
+  .jump {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0;
+    margin-inline: calc(-1 * var(--side));
+    background: var(--page);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .jump a {
+    text-align: center;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  table {
+    margin: 0.25rem 0 1rem;
+    font-size: 0.875rem;
+  }
+
+  th,
+  td {
+    padding: 0.45rem 0.3rem;
+  }
+
+  th:last-child,
+  td:last-child {
+    padding-right: 0;
+  }
+
+  thead th {
+    font-size: 0.8125rem;
+    line-height: 1.25;
+  }
+
+  .match th {
+    width: 38%;
+    padding-right: 0.75rem;
+  }
+
+  .match tbody th {
+    padding-top: 1.1rem;
+    font-size: 1rem;
+  }
+
+  .match th small {
+    display: none;
+  }
+
+  .match td small {
+    margin-top: 0.2rem;
+    white-space: nowrap;
+  }
+
+  .moves {
+    font-size: 0.8125rem;
+  }
+
+  .scroll .moves tbody th {
+    min-width: 4.6rem;
+    padding-left: 0;
+    white-space: normal;
+  }
+
+  .moves th,
+  .moves td {
+    padding-inline: 0.2rem;
+  }
+
+  .moves thead th {
+    font-size: 0.75rem;
+  }
+
+  /* The reason gets its own line below the numbers of the loan. */
+  .late tr {
+    display: grid;
+    grid-template-columns: 1fr 3rem 4.75rem 4.25rem;
+    align-items: end;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .late th,
+  .late td {
+    border: 0;
+  }
+
+  .late td.number:nth-child(4) {
+    padding-right: 0;
+  }
+
+  .late thead th:last-child {
+    display: none;
+  }
+
+  .late .why {
+    grid-column: 1 / -1;
+    min-width: 0;
+    padding: 0 0 0.6rem;
+    font-size: 0.875rem;
+    line-height: 1.4;
+    color: var(--quiet);
+  }
+
+  .pools tr {
+    display: grid;
+    grid-template-columns: 4.4rem 7.3rem 1fr 1fr;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .pools th,
+  .pools td {
+    padding: 0.2rem 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .pools tbody th,
+  .pools thead th:first-child {
+    grid-column: 1 / -1;
+    padding-top: 0.6rem;
+  }
+
+  .pools td {
+    padding-bottom: 0.6rem;
+  }
+
+  .pools td small {
+    font-size: 0.75rem;
+    white-space: normal;
+  }
+
+  .fold.closed .problems,
+  .fold.closed .pools tbody tr:nth-child(n + 16) {
+    display: none;
+  }
+
+  .problem {
     grid-template-columns: 1fr;
   }
 
-  .drop,
-  .chart,
-  .preview {
-    padding: 1rem;
+  .checks .problem {
+    grid-template-columns: 7rem 1fr;
+  }
+
+  .tiles {
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    margin: 1rem 0;
+  }
+
+  .tiles div {
+    padding-top: 0.5rem;
+    border-top-width: 2px;
+  }
+
+  .tiles dt + dd {
+    font-size: 1.75rem;
+  }
+
+  .tiles .quiet {
+    font-size: 0.875rem;
+  }
+
+  .sliders {
+    grid-template-columns: 1fr;
+    gap: 0;
+    padding: 0.25rem 0.9rem 0.75rem;
+  }
+
+  .sliders label {
+    grid-template-columns: 11.5rem 1fr;
+    align-items: center;
+  }
+
+  .sliders input {
+    min-height: 44px;
+  }
+
+  .chart {
+    margin: 1rem 0;
+    padding: 0.9rem 0.9rem 0.4rem;
+  }
+
+  .chart details {
+    margin: 0;
+  }
+
+  .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .fields select,
+  .fields input {
+    width: 100%;
+  }
+
+  /* The range and the errors stand below the numbers they belong to. */
+  .saved tr {
+    display: grid;
+    grid-template-columns: 1.1fr repeat(3, 1fr);
+    column-gap: 0.4rem;
+    padding-block: 0.45rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .saved th,
+  .saved td {
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+
+  .saved tbody th {
+    grid-row: 1 / span 2;
+    white-space: normal;
+  }
+
+  .saved .number:nth-child(2n + 3) {
+    grid-row: 2;
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: var(--quiet);
+  }
+
+  .saved .number:nth-child(2),
+  .saved .number:nth-child(3) {
+    grid-column: 2;
+  }
+
+  .saved .number:nth-child(4),
+  .saved .number:nth-child(5) {
+    grid-column: 3;
+  }
+
+  .saved .number:nth-child(6),
+  .saved .number:nth-child(7) {
+    grid-column: 4;
+  }
+
+  .saved .number:nth-child(2n) {
+    grid-row: 1;
+  }
+}
+
+@media screen and (max-width: 23.5rem) {
+  table {
+    font-size: 0.8125rem;
+  }
+
+  th,
+  td {
+    padding-inline: 0.15rem;
+  }
+
+  .moves {
+    font-size: 0.75rem;
+  }
+
+  .moves thead th {
+    font-size: 0.6875rem;
+  }
+
+  .moves th,
+  .moves td {
+    padding-inline: 0.1rem;
+  }
+
+  .scroll .moves tbody th {
+    min-width: 3.6rem;
   }
 }
 

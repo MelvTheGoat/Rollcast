@@ -36,7 +36,7 @@ export function TakeStep({ busy, onDownload }: { busy: boolean; onDownload: (kin
           Print a report
         </button>
       </div>
-      <p className="quiet">These files are made on your computer. They hold your loan data, so treat them with care.</p>
+      <p className="quiet">These files are made on your device. They hold your loan data, so treat them with care.</p>
       <p>
         <button
           type="button"

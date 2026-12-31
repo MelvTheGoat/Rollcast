@@ -31,10 +31,12 @@ export function SamplePreview({ busy, onOpen }: { busy: boolean; onOpen: () => v
         </svg>
         <p>
           <span>
-            {stepDate(first, "month")}: {money(cash[0] ?? 0, true)}
+            <span className="month">{stepDate(first, "month")}: </span>
+            {money(cash[0] ?? 0, true)}
           </span>
           <span>
-            {stepDate(last, "month")}: {money(cash.at(-1) ?? 0, true)}
+            <span className="month">{stepDate(last, "month")}: </span>
+            {money(cash.at(-1) ?? 0, true)}
           </span>
         </p>
       </div>

@@ -16,7 +16,7 @@ export function StatusPage({ status }: { status: Status }) {
       <div className="sheet">
         <section aria-labelledby="checks-title">
           <h2 id="checks-title">What the job looks at</h2>
-          <ul className="problems">
+          <ul className="problems checks">
             {status.checks.map((check) => (
               <li key={check.name} className={check.ok === false ? "problem stop" : "problem"}>
                 <span className="level">{check.ok === null ? "Not known yet" : check.ok ? "All well" : "Problem"}</span>

@@ -23,6 +23,7 @@ The site worked but had no look of its own. A visitor saw plain text and blue li
 - Lists are lists. A box is used only for something separate: a chart, a warning, the place to drop a file.
 - No moving effects, stock pictures, badges or quotes from customers we do not have.
 - Buttons are at least 44 pixels high, and the outline of the chosen part is always visible.
+- Phones get their own layout, not a smaller copy: less space, buttons in equal columns, key numbers two by two, and a bar that leads to the main parts of a result. Tables fit the width without sliding, from 320 points wide up, also on a phone held sideways. A long list starts closed, but a problem that needs an answer is always open.
 - Colour is never the only sign. Chart series have names, and each chart has a table.
 
 Tests check contrast, names and page width on a laptop and a phone, in light and dark. Low contrast is the most common fault on home pages, says [the WebAIM Million report](https://webaim.org/projects/million/).

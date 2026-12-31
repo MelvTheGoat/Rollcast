@@ -50,7 +50,7 @@ export function TestStep({ result, money }: { result: Result; money: Money }) {
         })}
       </ul>
       <Scroll label="Test on your past">
-        <table>
+        <table className="past">
           <thead>
             <tr>
               <th scope="col">{step === "month" ? "Month" : "Week"}</th>
